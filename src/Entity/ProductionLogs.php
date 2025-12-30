@@ -15,6 +15,7 @@ class ProductionLogs
     private ?int $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'productionLogs')]
+    #[ORM\JoinColumn(name: 'garden_plant_id', referencedColumnName: 'id')]
     private ?GardenPlants $garden_plant_id = null;
 
     #[ORM\Column]

@@ -6,6 +6,7 @@ use App\Repository\GardensRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
 
 #[ORM\Entity(repositoryClass: GardensRepository::class)]
 class Gardens
@@ -13,30 +14,40 @@ class Gardens
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['garden'])]
     private ?int $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'gardens')]
+    #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
+    #[Groups(['garden'])]
     private ?User $user_id = null;
 
     #[ORM\Column(length: 255)]
+    #[Groups(['garden'])]
     private ?string $name = null;
 
     #[ORM\Column]
+    #[Groups(['garden'])]
     private ?float $width = null;
 
     #[ORM\Column]
+    #[Groups(['garden'])]
     private ?float $height = null;
 
     #[ORM\Column]
+    #[Groups(['garden'])]
     private ?bool $status = null;
 
     #[ORM\Column]
+    #[Groups(['garden'])]
     private ?bool $is_default = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['garden'])]
     private ?\DateTimeInterface $created_at = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['garden'])]
     private ?\DateTimeInterface $updated_at = null;
 
     /**

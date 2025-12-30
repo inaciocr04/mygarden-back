@@ -48,23 +48,17 @@ final class UserController extends AbstractController
             );
         }
 
+        $pseudo = $data['pseudo'] ?? null;
         $email = $data['email'] ?? null;
         $password = $data['password'] ?? null;
 
-        if (!$email || !$password) {
+
+        if (!$pseudo || !$email || !$password) {
             return $this->json(
-                ['error' => 'Les champs email et password sont requis'],
+                ['error' => 'Les champs pseudo, email et password sont requis'],
                 Response::HTTP_BAD_REQUEST
             );
         }
-
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return $this->json(
-                ['error' => 'Format d\'email invalide'],
-                Response::HTTP_BAD_REQUEST
-            );
-        }
-
         if (strlen($password) < 6) {
             return $this->json(
                 ['error' => 'Le mot de passe doit contenir au moins 6 caractères'],
@@ -72,16 +66,17 @@ final class UserController extends AbstractController
             );
         }
 
-        $existingUser = $entityManager->getRepository(User::class)->findOneBy(['email' => $email]);
+        $existingUser = $entityManager->getRepository(User::class)->findOneBy(['email' => $email, 'pseudo' => $pseudo]);
         if ($existingUser) {
             return $this->json(
-                ['error' => 'Cet email est déjà utilisé'],
+                ['error' => 'Cet email ou pseudo est déjà utilisé'],
                 Response::HTTP_BAD_REQUEST
             );
         }
 
         $user = new User();
         $user->setEmail($email);
+        $user->setPseudo($pseudo);
         $user->setPassword($passwordHasher->hashPassword($user, $password));
         $user->setRoles(['ROLE_USER']);
 

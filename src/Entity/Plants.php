@@ -24,6 +24,7 @@ class Plants
     private ?string $name = null;
 
     #[ORM\ManyToOne(inversedBy: 'plants')]
+    #[ORM\JoinColumn(name: 'type_id', referencedColumnName: 'id')]
     #[Groups(['plant', 'plant_type'])]
     private ?PlantTypes $type_id = null;
 
@@ -43,7 +44,6 @@ class Plants
      * @var Collection<int, GardenPlants>
      */
     #[ORM\OneToMany(targetEntity: GardenPlants::class, mappedBy: 'plant_id')]
-    #[Groups(['plant'])]
     private Collection $gardenPlants;
 
     #[ORM\Column]
