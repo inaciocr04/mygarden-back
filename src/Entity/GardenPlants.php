@@ -49,7 +49,7 @@ class GardenPlants
     #[Groups(['garden_plant'])]
     private ?Statuses $status_id = null;
 
-    #[ORM\Column(type: Types::TEXT)]
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
     #[Groups(['garden_plant'])]
     private ?string $notes = null;
 
@@ -164,7 +164,7 @@ class GardenPlants
         return $this->notes;
     }
 
-    public function setNotes(string $notes): static
+    public function setNotes(?string $notes): static
     {
         $this->notes = $notes;
 

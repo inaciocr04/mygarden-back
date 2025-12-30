@@ -27,6 +27,9 @@ class PlantTypes
     #[ORM\OneToMany(targetEntity: Plants::class, mappedBy: 'type_id')]
     private Collection $plants;
 
+    #[ORM\Column(nullable: true)]
+    private ?int $api_id = null;
+
     public function __construct()
     {
         $this->plants = new ArrayCollection();
@@ -75,6 +78,18 @@ class PlantTypes
                 $plant->setTypeId(null);
             }
         }
+
+        return $this;
+    }
+
+    public function getApiId(): ?int
+    {
+        return $this->api_id;
+    }
+
+    public function setApiId(int $api_id): static
+    {
+        $this->api_id = $api_id;
 
         return $this;
     }

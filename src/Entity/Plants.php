@@ -28,7 +28,7 @@ class Plants
     #[Groups(['plant', 'plant_type'])]
     private ?PlantTypes $type_id = null;
 
-    #[ORM\Column]
+    #[ORM\Column(nullable: true)]
     #[Groups(['plant', 'plant_type'])]
     private ?float $get_time_plant = null;
 
@@ -57,6 +57,9 @@ class Plants
     #[ORM\Column]
     #[Groups(['plant', 'plant_type'])]
     private ?float $spacing = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $api_id = null;
 
     public function __construct()
     {
@@ -190,6 +193,18 @@ class Plants
     public function setSpacing(float $spacing): static
     {
         $this->spacing = $spacing;
+
+        return $this;
+    }
+
+    public function getApiId(): ?int
+    {
+        return $this->api_id;
+    }
+
+    public function setApiId(int $api_id): static
+    {
+        $this->api_id = $api_id;
 
         return $this;
     }

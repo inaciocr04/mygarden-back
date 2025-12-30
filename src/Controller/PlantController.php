@@ -34,6 +34,7 @@ final class PlantController extends AbstractController
     #[Route('/api/plant', name: 'api_plant_create', methods: ['POST'])]
     public function createPlant(
         Request $request,
+        PlantsRepository $plantsRepository,
         PlantTypesRepository $plantTypesRepository,
         EntityManagerInterface $entityManager
     ): JsonResponse {
@@ -54,6 +55,15 @@ final class PlantController extends AbstractController
             return $this->json(['error' => 'Type de plante introuvable'], Response::HTTP_NOT_FOUND);
         }
 
+        // Vérifier si la plante existe déjà par api_id si fourni
+        $apiId = $data['api_id'] ?? null;
+        if ($apiId) {
+            $existingPlant = $plantsRepository->findOneBy(['api_id' => $apiId]);
+            if ($existingPlant) {
+                return $this->json(['plant' => $existingPlant], Response::HTTP_OK, [], ['groups' => 'plant']);
+            }
+        }
+
         $plant = (new Plants())
             ->setName($data['name'])
             ->setGetTimePlant($data['getTimePlant'])
@@ -62,6 +72,10 @@ final class PlantController extends AbstractController
             ->setSpacing($data['spacing'])
             ->setTypeId($plantType)
             ->setCreatedAt(new \DateTime());
+
+        if ($apiId) {
+            $plant->setApiId($apiId);
+        }
 
         $entityManager->persist($plant);
         $entityManager->flush();
