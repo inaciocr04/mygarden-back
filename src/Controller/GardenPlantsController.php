@@ -12,7 +12,10 @@ use App\Repository\GardensRepository;
 use App\Repository\PlantsRepository;
 use App\Repository\GardenPlantsRepository;
 use App\Repository\StatusesRepository;
+use App\Repository\PlantTypesRepository;
 use App\Entity\GardenPlants;
+use App\Entity\Plants;
+use App\Entity\PlantTypes;
 use App\Entity\User;
 
 final class GardenPlantsController extends AbstractController
@@ -50,6 +53,7 @@ final class GardenPlantsController extends AbstractController
         GardensRepository $gardensRepository,
         PlantsRepository $plantsRepository,
         StatusesRepository $statusesRepository,
+        PlantTypesRepository $plantTypesRepository,
     ): JsonResponse {
 
         $data = json_decode($request->getContent(), true);
@@ -57,20 +61,54 @@ final class GardenPlantsController extends AbstractController
             return $this->json(['error' => 'Données JSON invalides'], Response::HTTP_BAD_REQUEST);
         }
 
-        $required = ['pos_x', 'pos_y', 'planted_on', 'notes', 'plant_id', 'status_id', 'garden_id'];
+        // Accepter soit plant_id (ancien format) soit trefle_plant_id (nouveau format)
+        $required = ['pos_x', 'pos_y', 'planted_on', 'status_id', 'garden_id'];
         foreach ($required as $field) {
             if (empty($data[$field] ?? null)) {
                 return $this->json(['error' => 'Données invalides'], Response::HTTP_BAD_REQUEST);
             }
         }
 
+        if (empty($data['trefle_plant_id'] ?? null) && empty($data['plant_id'] ?? null)) {
+            return $this->json(['error' => 'plant_id ou trefle_plant_id requis'], Response::HTTP_BAD_REQUEST);
+        }
+
         $garden = $gardensRepository->find($gardenId);
         if (!$garden) {
             return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
         }
-        $plant = $plantsRepository->find($data['plant_id']);
-        if (!$plant) {
-            return $this->json(['error' => 'Plante introuvable'], Response::HTTP_NOT_FOUND);
+
+        // Si trefle_plant_id est fourni, vérifier/créer la plante via api_id
+        if (!empty($data['trefle_plant_id'])) {
+            try {
+                $plant = $this->getOrCreatePlantFromTrefleId(
+                    (int) $data['trefle_plant_id'],
+                    $entityManager,
+                    $plantsRepository,
+                    $plantTypesRepository
+                );
+                if (!$plant) {
+                    error_log("getOrCreatePlantFromTrefleId a retourné null pour trefle_plant_id: " . $data['trefle_plant_id']);
+                    return $this->json([
+                        'error' => 'Erreur lors de la récupération/création de la plante depuis Trefle',
+                        'details' => 'Impossible de récupérer ou créer la plante. Vérifiez les logs du serveur pour plus d\'informations.',
+                        'trefle_plant_id' => $data['trefle_plant_id']
+                    ], Response::HTTP_INTERNAL_SERVER_ERROR);
+                }
+            } catch (\Exception $e) {
+                error_log("Exception dans addPlantToGarden: " . $e->getMessage());
+                error_log("Stack trace: " . $e->getTraceAsString());
+                return $this->json([
+                    'error' => 'Erreur lors de la récupération/création de la plante depuis Trefle',
+                    'details' => $e->getMessage()
+                ], Response::HTTP_INTERNAL_SERVER_ERROR);
+            }
+        } else {
+            // Ancien format : utiliser plant_id directement
+            $plant = $plantsRepository->find($data['plant_id']);
+            if (!$plant) {
+                return $this->json(['error' => 'Plante introuvable'], Response::HTTP_NOT_FOUND);
+            }
         }
         $status = $statusesRepository->find($data['status_id']);
         if (!$status) {
@@ -81,9 +119,9 @@ final class GardenPlantsController extends AbstractController
         if (!$plantedOn) {
             return $this->json(['error' => 'Format planted_on invalide, attendu Y-m-d'], 400);
         }
-        
+
         $expectedHarvest = (clone $plantedOn)->modify('+' . (int) $plant->getGetTimePlant() . ' days');
-        
+
         if (!$expectedHarvest) {
             return $this->json(['error' => 'Erreur lors du calcul de la date de récolte'], 500);
         }
@@ -93,7 +131,7 @@ final class GardenPlantsController extends AbstractController
             ->setPosY($data['pos_y'])
             ->setPlantedOn($plantedOn)
             ->setExpectedHarvest($expectedHarvest)
-            ->setNotes($data['notes'])
+            ->setNotes($data['notes'] ?? null)
             ->setPlantId($plant)
             ->setStatusId($status)
             ->setGardenId($garden)
@@ -102,5 +140,286 @@ final class GardenPlantsController extends AbstractController
         $entityManager->persist($gardenPlant);
         $entityManager->flush();
         return $this->json(['garden_plant' => $gardenPlant], Response::HTTP_CREATED, [], ['groups' => ['garden_plant', 'plant', 'garden']]);
+    }
+
+    /**
+     * Récupère ou crée une plante depuis l'ID Trefle en vérifiant api_id
+     */
+    private function getOrCreatePlantFromTrefleId(
+        int $treflePlantId,
+        EntityManagerInterface $entityManager,
+        PlantsRepository $plantsRepository,
+        PlantTypesRepository $plantTypesRepository
+    ): ?Plants {
+        try {
+            error_log("=== DÉBUT getOrCreatePlantFromTrefleId pour ID: {$treflePlantId} ===");
+
+            // Vérifier si la plante existe déjà avec cet api_id
+            error_log("Étape 1: Vérification si la plante existe déjà avec api_id: {$treflePlantId}");
+            $existingPlant = $plantsRepository->findOneBy(['api_id' => $treflePlantId]);
+            if ($existingPlant) {
+                error_log("✓ Plante trouvée en base, ID: {$existingPlant->getId()}");
+                return $existingPlant;
+            }
+            error_log("✗ Plante non trouvée en base, récupération depuis Trefle...");
+
+            // Si elle n'existe pas, récupérer les détails depuis Trefle et créer la plante
+            $trefleToken = $_ENV['TREFL_TOKEN_API'] ?? getenv('TREFL_TOKEN_API') ?: 'usr-lr_9HLUbpqRGPrNP6yzhYzUtQyyevkMq8e6YuSyFCVA';
+            $trefleUrl = "https://trefle.io/api/v1/plants/{$treflePlantId}?token={$trefleToken}";
+
+            $ch = curl_init($trefleUrl);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+            // Désactiver la vérification SSL pour éviter les problèmes de certificat (développement local)
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            $response = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlError = curl_error($ch);
+            curl_close($ch);
+
+            if ($curlError) {
+                error_log("Erreur cURL lors de l'appel à Trefle: " . $curlError);
+                return null;
+            }
+
+            if ($httpCode !== 200) {
+                error_log("Erreur HTTP {$httpCode} lors de l'appel à Trefle pour l'ID {$treflePlantId}");
+                return null;
+            }
+
+            if (!$response) {
+                error_log("Réponse vide de l'API Trefle pour l'ID {$treflePlantId}");
+                return null;
+            }
+
+            error_log("Étape 4: Décodage de la réponse JSON");
+            $trefleData = json_decode($response, true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                error_log("✗ ERREUR de décodage JSON: " . json_last_error_msg());
+                error_log("  Réponse brute (premiers 500 caractères): " . substr($response, 0, 500));
+                return null;
+            }
+            error_log("✓ JSON décodé avec succès");
+
+            if (!isset($trefleData['data'])) {
+                error_log("✗ ERREUR: Données manquantes dans la réponse Trefle");
+                error_log("  Structure de la réponse: " . json_encode(array_keys($trefleData)));
+                if (isset($trefleData['error'])) {
+                    error_log("  Erreur Trefle: " . json_encode($trefleData['error']));
+                }
+                return null;
+            }
+
+            $treflePlant = $trefleData['data'];
+            $plantNameFromTrefle = $treflePlant['common_name'] ?? $treflePlant['scientific_name'] ?? 'Inconnu';
+            error_log("✓ Plante Trefle récupérée: {$plantNameFromTrefle}");
+
+            // Déterminer le nom de la plante (priorité au nom commun, sinon nom scientifique)
+            error_log("Étape 5: Extraction des données de la plante");
+            $plantName = $treflePlant['common_name'] ?? $treflePlant['scientific_name'] ?? 'Plante inconnue';
+            error_log("  - Nom: {$plantName}");
+            error_log("  - Nom commun: " . ($treflePlant['common_name'] ?? 'null'));
+            error_log("  - Nom scientifique: " . ($treflePlant['scientific_name'] ?? 'null'));
+
+            if (empty($plantName) || $plantName === 'Plante inconnue') {
+                error_log("✗ ERREUR: Nom de plante invalide");
+                return null;
+            }
+
+            // Créer ou récupérer le type de plante (basé sur le genre/genus) en utilisant la logique du PlantTypeController
+            error_log("Étape 6: Création/récupération du type de plante");
+
+            // Récupérer le genre (peut être un tableau ou une chaîne)
+            $genusRaw = $treflePlant['genus'] ?? null;
+            if (is_array($genusRaw)) {
+                // Si c'est un tableau, prendre la première valeur ou le nom
+                $genusName = $genusRaw['name'] ?? $genusRaw[0] ?? 'Autre';
+            } else {
+                $genusName = $genusRaw ?? 'Autre';
+            }
+
+            // S'assurer que c'est une chaîne
+            $genusName = (string) $genusName;
+
+            $genusId = $treflePlant['genus_id'] ?? null;
+            // S'assurer que genusId est un entier ou null
+            if ($genusId !== null) {
+                $genusId = is_array($genusId) ? ($genusId['id'] ?? null) : (int) $genusId;
+            }
+
+            error_log("  - Genre (raw): " . json_encode($treflePlant['genus'] ?? 'null'));
+            error_log("  - Genre (traité): {$genusName}");
+            error_log("  - Genre ID (api_id): " . ($genusId ?? 'null'));
+
+            if (empty($genusName) || $genusName === 'Autre' || $genusName === 'null') {
+                error_log("  ⚠ Genre invalide, utilisation de 'Autre'");
+                $genusName = 'Autre';
+            }
+
+            $plantType = $this->getOrCreatePlantType($genusName, $genusId, $plantTypesRepository, $entityManager);
+
+            if (!$plantType) {
+                error_log("✗ ERREUR: Impossible de créer ou récupérer le type de plante");
+                return null;
+            }
+            error_log("✓ Type de plante récupéré/créé, ID: {$plantType->getId()}, Nom: {$plantType->getName()}");
+
+            // Créer la plante en utilisant la logique du PlantController
+            error_log("Étape 7: Création de la plante en base de données");
+            error_log("  - Nom: {$plantName}");
+            error_log("  - api_id: {$treflePlantId}");
+            error_log("  - type_id: {$plantType->getId()}");
+            error_log("  - Valeurs par défaut: getTimePlant=90, width=0.3, height=0.3, spacing=0.3");
+
+            $plant = $this->createPlantFromData(
+                $plantName,
+                $treflePlantId,
+                $plantType->getId(),
+                90.0, // getTimePlant par défaut
+                1,  // width par défaut
+                1,  // height par défaut
+                2,  // spacing par défaut
+                $plantsRepository,
+                $plantTypesRepository,
+                $entityManager
+            );
+
+            if (!$plant) {
+                error_log("✗ ERREUR: Échec de la création de la plante");
+                return null;
+            }
+
+            error_log("✓ Plante créée avec succès, ID: {$plant->getId()}");
+            error_log("=== FIN getOrCreatePlantFromTrefleId - SUCCÈS ===");
+            return $plant;
+        } catch (\Exception $e) {
+            error_log("✗✗✗ EXCEPTION dans getOrCreatePlantFromTrefleId ✗✗✗");
+            error_log("Message: " . $e->getMessage());
+            error_log("Fichier: " . $e->getFile() . " ligne " . $e->getLine());
+            error_log("Stack trace: " . $e->getTraceAsString());
+            error_log("=== FIN getOrCreatePlantFromTrefleId - ÉCHEC ===");
+            return null;
+        }
+    }
+
+    /**
+     * Récupère ou crée un type de plante (logique réutilisée du PlantTypeController)
+     */
+    private function getOrCreatePlantType(
+        string $name,
+        ?int $apiId,
+        PlantTypesRepository $plantTypesRepository,
+        EntityManagerInterface $entityManager
+    ): ?PlantTypes {
+        error_log("  → getOrCreatePlantType: name={$name}, apiId=" . ($apiId ?? 'null'));
+
+        // Vérifier si le type existe déjà par api_id si fourni
+        if ($apiId) {
+            error_log("    - Recherche par api_id: {$apiId}");
+            $existingType = $plantTypesRepository->findOneBy(['api_id' => $apiId]);
+            if ($existingType) {
+                error_log("    ✓ Type trouvé par api_id, ID: {$existingType->getId()}");
+                return $existingType;
+            }
+            error_log("    ✗ Type non trouvé par api_id");
+        }
+
+        // Vérifier si le type existe déjà par nom
+        error_log("    - Recherche par nom: {$name}");
+        $existingType = $plantTypesRepository->findOneBy(['name' => $name]);
+        if ($existingType) {
+            error_log("    ✓ Type trouvé par nom, ID: {$existingType->getId()}");
+            return $existingType;
+        }
+        error_log("    ✗ Type non trouvé par nom");
+
+        // Créer le nouveau type (même logique que PlantTypeController::createPlantType)
+        error_log("    - Création d'un nouveau type");
+        try {
+            $plantType = (new PlantTypes())
+                ->setName($name);
+
+            if ($apiId) {
+                $plantType->setApiId($apiId);
+            }
+
+            $entityManager->persist($plantType);
+            $entityManager->flush();
+            error_log("    ✓ Type créé avec succès, ID: {$plantType->getId()}");
+            return $plantType;
+        } catch (\Exception $e) {
+            error_log("    ✗ ERREUR lors de la création du type: " . $e->getMessage());
+            throw $e;
+        }
+    }
+
+    /**
+     * Crée une plante (logique réutilisée du PlantController)
+     */
+    private function createPlantFromData(
+        string $name,
+        ?int $apiId,
+        int $typeId,
+        float $getTimePlant,
+        float $width,
+        float $height,
+        float $spacing,
+        PlantsRepository $plantsRepository,
+        PlantTypesRepository $plantTypesRepository,
+        EntityManagerInterface $entityManager
+    ): ?Plants {
+        error_log("  → createPlantFromData: name={$name}, apiId=" . ($apiId ?? 'null') . ", typeId={$typeId}");
+
+        // Vérifier si la plante existe déjà par api_id si fourni
+        if ($apiId) {
+            error_log("    - Vérification si plante existe avec api_id: {$apiId}");
+            $existingPlant = $plantsRepository->findOneBy(['api_id' => $apiId]);
+            if ($existingPlant) {
+                error_log("    ✓ Plante trouvée, ID: {$existingPlant->getId()}");
+                return $existingPlant;
+            }
+            error_log("    ✗ Plante non trouvée");
+        }
+
+        error_log("    - Récupération du type de plante, ID: {$typeId}");
+        $plantType = $plantTypesRepository->find($typeId);
+        if (!$plantType) {
+            error_log("    ✗ ERREUR: Type de plante introuvable avec l'ID: {$typeId}");
+            return null;
+        }
+        error_log("    ✓ Type de plante trouvé: {$plantType->getName()}");
+
+        // Créer la plante (même logique que PlantController::createPlant)
+        error_log("    - Création de l'objet Plants");
+        $plant = (new Plants())
+            ->setName($name)
+            ->setGetTimePlant($getTimePlant)
+            ->setWidth($width)
+            ->setHeight($height)
+            ->setSpacing($spacing)
+            ->setTypeId($plantType)
+            ->setCreatedAt(new \DateTime());
+
+        if ($apiId) {
+            $plant->setApiId($apiId);
+        }
+
+        try {
+            error_log("    - Persist de la plante");
+            $entityManager->persist($plant);
+            error_log("    - Flush vers la base de données");
+            $entityManager->flush();
+            error_log("    ✓ Plante persistée avec succès");
+            return $plant;
+        } catch (\Exception $e) {
+            error_log("    ✗✗✗ ERREUR lors de la création de la plante en base ✗✗✗");
+            error_log("    Message: " . $e->getMessage());
+            error_log("    Fichier: " . $e->getFile() . " ligne " . $e->getLine());
+            error_log("    Stack trace: " . $e->getTraceAsString());
+            throw $e;
+        }
     }
 }
