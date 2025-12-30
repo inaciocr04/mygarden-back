@@ -6,6 +6,7 @@ use App\Repository\StatusesRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
 
 #[ORM\Entity(repositoryClass: StatusesRepository::class)]
 class Statuses
@@ -13,9 +14,11 @@ class Statuses
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['garden_plant'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
+    #[Groups(['garden_plant'])]
     private ?string $name = null;
 
     /**

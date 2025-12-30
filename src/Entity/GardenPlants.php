@@ -7,6 +7,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
 
 #[ORM\Entity(repositoryClass: GardenPlantsRepository::class)]
 class GardenPlants
@@ -14,36 +15,48 @@ class GardenPlants
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['garden_plant'])]
     private ?int $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'gardenPlants')]
+    #[ORM\JoinColumn(name: 'garden_id', referencedColumnName: 'id')]
+    #[Groups(['garden_plant'])]
     private ?Gardens $garden_id = null;
 
     #[ORM\ManyToOne(inversedBy: 'gardenPlants')]
+    #[ORM\JoinColumn(name: 'plant_id', referencedColumnName: 'id')]
+    #[Groups(['garden_plant'])]
     private ?Plants $plant_id = null;
 
     #[ORM\Column]
+    #[Groups(['garden_plant'])]
     private ?float $pos_x = null;
 
     #[ORM\Column]
+    #[Groups(['garden_plant'])]
     private ?float $pos_y = null;
 
-    #[ORM\Column(type: Types::DATE_MUTABLE)]
+    #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['garden_plant'])]
     private ?\DateTime $planted_on = null;
 
-    #[ORM\Column(type: Types::DATE_MUTABLE)]
+    #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['garden_plant'])]
     private ?\DateTime $expected_harvest = null;
 
     #[ORM\ManyToOne(inversedBy: 'gardenPlants')]
+    #[ORM\JoinColumn(name: 'status_id', referencedColumnName: 'id')]
+    #[Groups(['garden_plant'])]
     private ?Statuses $status_id = null;
 
     #[ORM\Column(type: Types::TEXT)]
+    #[Groups(['garden_plant'])]
     private ?string $notes = null;
 
-    #[ORM\Column(nullable: true)]
+    #[ORM\Column(type: 'datetime', nullable: true)]
     private ?\DateTimeInterface $created_at = null;
 
-    #[ORM\Column(nullable: true)]
+    #[ORM\Column(type: 'datetime', nullable: true)]
     private ?\DateTimeInterface $updated_at = null;
 
     /**

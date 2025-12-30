@@ -10,7 +10,7 @@ use App\Repository\PlantTypesRepository;
 
 final class PlantTypeController extends AbstractController
 {
-    #[Route('/plant/type', name: 'app_get_plant_type')]
+    #[Route('/api/plant-types', name: 'api_get_plant_type', methods: ['GET'])]
     public function getPlantTypes(PlantTypesRepository $plantTypesRepository): JsonResponse
     {
         $plantTypes = $plantTypesRepository->findAll();

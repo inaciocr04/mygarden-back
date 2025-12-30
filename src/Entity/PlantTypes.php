@@ -25,7 +25,6 @@ class PlantTypes
      * @var Collection<int, Plants>
      */
     #[ORM\OneToMany(targetEntity: Plants::class, mappedBy: 'type_id')]
-    #[Groups(['plant_type'])]
     private Collection $plants;
 
     public function __construct()

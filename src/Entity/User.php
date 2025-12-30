@@ -19,11 +19,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['user'])]
+    #[Groups(['user', 'garden'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 180)]
-    #[Groups(['user'])]
+    #[Groups(['user', 'garden'])]
     private ?string $email = null;
 
     /**
@@ -44,6 +44,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: Gardens::class, mappedBy: 'user_id')]
     #[Groups(['user'])]
     private Collection $gardens;
+
+    #[ORM\Column(length: 255)]
+    #[Groups(['user'])]
+    private ?string $pseudo = null;
 
     public function __construct()
     {
@@ -120,7 +124,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function __serialize(): array
     {
         $data = (array) $this;
-        $data["\0".self::class."\0password"] = hash('crc32c', $this->password);
+        $data["\0" . self::class . "\0password"] = hash('crc32c', $this->password);
 
         return $data;
     }
@@ -157,6 +161,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
                 $garden->setUserId(null);
             }
         }
+
+        return $this;
+    }
+
+    public function getPseudo(): ?string
+    {
+        return $this->pseudo;
+    }
+
+    public function setPseudo(string $pseudo): static
+    {
+        $this->pseudo = $pseudo;
 
         return $this;
     }
