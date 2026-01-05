@@ -126,9 +126,68 @@ final class GardenPlantsController extends AbstractController
             return $this->json(['error' => 'Erreur lors du calcul de la date de récolte'], 500);
         }
 
+        // Vérifier les collisions avant d'ajouter la plante
+        $gardenPlantsRepository = $entityManager->getRepository(GardenPlants::class);
+        $collision = $this->checkCollision(
+            $garden,
+            $gardenPlantsRepository,
+            (float) $data['pos_x'],
+            (float) $data['pos_y'],
+            $plant->getWidth() ?? 0.2,
+            $plant->getHeight() ?? 0.2,
+            $plant->getSpacing() ?? 0.1,
+            null // Pas de plante à exclure pour un nouvel ajout
+        );
+
+        if ($collision !== null) {
+            $collisionPlantName = $collision->getPlantId() ? $collision->getPlantId()->getName() : 'une plante';
+            return $this->json([
+                'error' => 'Collision détectée',
+                'message' => "Cette position entre en conflit avec {$collisionPlantName}. Veuillez déplacer cette plante ou choisir une autre position.",
+                'conflicting_plant_id' => $collision->getId(),
+                'conflicting_plant_name' => $collisionPlantName
+            ], Response::HTTP_CONFLICT);
+        }
+
+        // Vérifier que la plante est dans les limites du jardin
+        $plantWidth = $plant->getWidth() ?? 0.2;
+        $plantHeight = $plant->getHeight() ?? 0.2;
+        $plantSpacing = $plant->getSpacing() ?? 0.1;
+        $totalWidth = $plantWidth + $plantSpacing * 2;
+        $totalHeight = $plantHeight + $plantSpacing * 2;
+
+        $gardenWidth = $garden->getWidth();
+        $gardenHeight = $garden->getHeight();
+
+        // Calculer les limites de la plante
+        $leftBound = $data['pos_x'] - $totalWidth / 2;
+        $rightBound = $data['pos_x'] + $totalWidth / 2;
+        $topBound = $data['pos_y'] - $totalHeight / 2;
+        $bottomBound = $data['pos_y'] + $totalHeight / 2;
+
+        if (
+            $leftBound < 0 ||
+            $rightBound > $gardenWidth ||
+            $topBound < 0 ||
+            $bottomBound > $gardenHeight
+        ) {
+            return $this->json([
+                'error' => 'Position invalide',
+                'message' => sprintf(
+                    'La plante dépasse les limites du jardin (%.2fm × %.2fm). Position: (%.2f, %.2f), Taille totale: %.2fm × %.2fm',
+                    $gardenWidth,
+                    $gardenHeight,
+                    $data['pos_x'],
+                    $data['pos_y'],
+                    $totalWidth,
+                    $totalHeight
+                )
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
         $gardenPlant = (new GardenPlants())
-            ->setPosX($data['pos_x'])
-            ->setPosY($data['pos_y'])
+            ->setPosX(round((float) $data['pos_x']))
+            ->setPosY(round((float) $data['pos_y']))
             ->setPlantedOn($plantedOn)
             ->setExpectedHarvest($expectedHarvest)
             ->setNotes($data['notes'] ?? null)
@@ -140,6 +199,224 @@ final class GardenPlantsController extends AbstractController
         $entityManager->persist($gardenPlant);
         $entityManager->flush();
         return $this->json(['garden_plant' => $gardenPlant], Response::HTTP_CREATED, [], ['groups' => ['garden_plant', 'plant', 'garden']]);
+    }
+
+    #[Route('/api/garden/{gardenId}/plants/{plantId}', name: 'api_update_garden_plant', methods: ['PUT'])]
+    public function updateGardenPlant(
+        int $gardenId,
+        int $plantId,
+        Request $request,
+        EntityManagerInterface $entityManager,
+        GardensRepository $gardensRepository,
+        GardenPlantsRepository $gardenPlantsRepository,
+        StatusesRepository $statusesRepository
+    ): JsonResponse {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $garden = $gardensRepository->find($gardenId);
+        if (!$garden) {
+            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Vérifier que le jardin appartient à l'utilisateur
+        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
+            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
+        }
+
+        $gardenPlant = $gardenPlantsRepository->find($plantId);
+        if (!$gardenPlant) {
+            return $this->json(['error' => 'Plante du jardin introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Vérifier que la plante appartient au jardin
+        if ($gardenPlant->getGardenId() && $gardenPlant->getGardenId()->getId() !== $gardenId) {
+            return $this->json(['error' => 'La plante n\'appartient pas à ce jardin'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $data = json_decode($request->getContent(), true);
+        if (!$data) {
+            return $this->json(['error' => 'Données JSON invalides'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Mettre à jour la position si fournie
+        if (isset($data['pos_x']) || isset($data['pos_y'])) {
+            $newX = isset($data['pos_x']) ? round((float) $data['pos_x']) : $gardenPlant->getPosX();
+            $newY = isset($data['pos_y']) ? round((float) $data['pos_y']) : $gardenPlant->getPosY();
+
+            // Vérifier uniquement que la plante est dans les limites du jardin
+            // On ne vérifie plus les collisions pour permettre le déplacement libre
+            $plant = $gardenPlant->getPlantId();
+            $plantWidth = $plant->getWidth() ?? 0.2;
+            $plantHeight = $plant->getHeight() ?? 0.2;
+            $plantSpacing = $plant->getSpacing() ?? 0.1;
+            $totalWidth = $plantWidth + $plantSpacing * 2;
+            $totalHeight = $plantHeight + $plantSpacing * 2;
+
+            $gardenWidth = $garden->getWidth();
+            $gardenHeight = $garden->getHeight();
+
+            // Calculer les limites de la plante
+            $leftBound = $newX - $totalWidth / 2;
+            $rightBound = $newX + $totalWidth / 2;
+            $topBound = $newY - $totalHeight / 2;
+            $bottomBound = $newY + $totalHeight / 2;
+
+            if (
+                $leftBound < 0 ||
+                $rightBound > $gardenWidth ||
+                $topBound < 0 ||
+                $bottomBound > $gardenHeight
+            ) {
+                return $this->json([
+                    'error' => 'Position invalide',
+                    'message' => sprintf(
+                        'La plante dépasse les limites du jardin (%.2fm × %.2fm). Position: (%.2f, %.2f), Taille totale: %.2fm × %.2fm',
+                        $gardenWidth,
+                        $gardenHeight,
+                        $newX,
+                        $newY,
+                        $totalWidth,
+                        $totalHeight
+                    )
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
+            if (isset($data['pos_x'])) {
+                $gardenPlant->setPosX($newX);
+            }
+            if (isset($data['pos_y'])) {
+                $gardenPlant->setPosY($newY);
+            }
+        }
+
+        // Mettre à jour les autres champs si fournis
+        if (isset($data['notes'])) {
+            $gardenPlant->setNotes($data['notes']);
+        }
+        if (isset($data['status_id'])) {
+            $status = $statusesRepository->find($data['status_id']);
+            if ($status) {
+                $gardenPlant->setStatusId($status);
+            }
+        }
+
+        $gardenPlant->setUpdatedAt(new \DateTime());
+        $entityManager->flush();
+
+        return $this->json(['garden_plant' => $gardenPlant], Response::HTTP_OK, [], ['groups' => ['garden_plant', 'plant', 'garden']]);
+    }
+
+    /**
+     * Vérifie si une position entre en collision avec d'autres plantes
+     * @return GardenPlants|null La plante en collision, ou null si pas de collision
+     */
+    private function checkCollision(
+        $garden,
+        GardenPlantsRepository $gardenPlantsRepository,
+        float $posX,
+        float $posY,
+        float $plantWidth,
+        float $plantHeight,
+        float $plantSpacing,
+        ?int $excludePlantId = null,
+        ?float $originalX = null,
+        ?float $originalY = null
+    ): ?GardenPlants {
+        // Si la position n'a pas changé (tolérance de 1cm), permettre le déplacement
+        if ($originalX !== null && $originalY !== null) {
+            $tolerance = 0.01;
+            if (abs($posX - $originalX) < $tolerance && abs($posY - $originalY) < $tolerance) {
+                return null;
+            }
+        }
+
+        // Calculer les limites de la nouvelle plante
+        $totalWidth = $plantWidth + $plantSpacing * 2;
+        $totalHeight = $plantHeight + $plantSpacing * 2;
+        $bounds = [
+            'left' => $posX - $totalWidth / 2,
+            'right' => $posX + $totalWidth / 2,
+            'top' => $posY - $totalHeight / 2,
+            'bottom' => $posY + $totalHeight / 2,
+        ];
+
+        // Récupérer toutes les plantes du jardin
+        $existingPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden->getId()]);
+
+        foreach ($existingPlants as $existingPlant) {
+            // Exclure la plante en cours de déplacement
+            if ($excludePlantId !== null && $existingPlant->getId() === $excludePlantId) {
+                continue;
+            }
+
+            $existingPlantEntity = $existingPlant->getPlantId();
+            $existingWidth = $existingPlantEntity->getWidth() ?? 1.0;
+            $existingHeight = $existingPlantEntity->getHeight() ?? 1.0;
+            $existingSpacing = $existingPlantEntity->getSpacing() ?? 2.0;
+            $existingTotalWidth = $existingWidth + $existingSpacing * 2;
+            $existingTotalHeight = $existingHeight + $existingSpacing * 2;
+
+            $existingBounds = [
+                'left' => $existingPlant->getPosX() - $existingTotalWidth / 2,
+                'right' => $existingPlant->getPosX() + $existingTotalWidth / 2,
+                'top' => $existingPlant->getPosY() - $existingTotalHeight / 2,
+                'bottom' => $existingPlant->getPosY() + $existingTotalHeight / 2,
+            ];
+
+            // Vérifier si les rectangles se chevauchent
+            if (
+                !($bounds['right'] < $existingBounds['left'] ||
+                    $bounds['left'] > $existingBounds['right'] ||
+                    $bounds['bottom'] < $existingBounds['top'] ||
+                    $bounds['top'] > $existingBounds['bottom'])
+            ) {
+                return $existingPlant;
+            }
+        }
+
+        return null;
+    }
+
+    #[Route('/api/garden/{gardenId}/plants/{plantId}', name: 'api_delete_garden_plant', methods: ['DELETE'])]
+    public function deleteGardenPlant(
+        int $gardenId,
+        int $plantId,
+        EntityManagerInterface $entityManager,
+        GardensRepository $gardensRepository,
+        GardenPlantsRepository $gardenPlantsRepository
+    ): JsonResponse {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $garden = $gardensRepository->find($gardenId);
+        if (!$garden) {
+            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Vérifier que le jardin appartient à l'utilisateur
+        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
+            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
+        }
+
+        $gardenPlant = $gardenPlantsRepository->find($plantId);
+        if (!$gardenPlant) {
+            return $this->json(['error' => 'Plante du jardin introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Vérifier que la plante appartient au jardin
+        if ($gardenPlant->getGardenId() && $gardenPlant->getGardenId()->getId() !== $gardenId) {
+            return $this->json(['error' => 'La plante n\'appartient pas à ce jardin'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $entityManager->remove($gardenPlant);
+        $entityManager->flush();
+
+        return $this->json(['message' => 'Plante retirée du jardin avec succès'], Response::HTTP_OK);
     }
 
     /**
