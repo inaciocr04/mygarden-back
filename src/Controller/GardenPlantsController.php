@@ -126,44 +126,83 @@ final class GardenPlantsController extends AbstractController
             return $this->json(['error' => 'Erreur lors du calcul de la date de récolte'], 500);
         }
 
+        // Utiliser les dimensions personnalisées si fournies, sinon utiliser les valeurs par défaut de la plante
+        $plantLength = $data['length'] ?? null;
+        $plantWidth = $data['width'] ?? null;
+
+        // Si length ou width ne sont pas fournis, utiliser les valeurs par défaut de la plante
+        // length correspond à la dimension horizontale (X), width à la dimension verticale (Y)
+        // Pour l'instant, on utilise width pour les deux si length n'est pas fourni
+        $finalLength = $plantLength ?? ($plantWidth ?? ($plant->getWidth() ?? 1.0));
+        $finalWidth = $plantWidth ?? ($plant->getWidth() ?? 1.0);
+        $plantSpacing = $plant->getSpacing() ?? 2.0;
+
         // Vérifier les collisions avant d'ajouter la plante
         $gardenPlantsRepository = $entityManager->getRepository(GardenPlants::class);
-        $collision = $this->checkCollision(
+        $collisions = $this->checkCollision(
             $garden,
             $gardenPlantsRepository,
             (float) $data['pos_x'],
             (float) $data['pos_y'],
-            $plant->getWidth() ?? 0.2,
-            $plant->getHeight() ?? 0.2,
-            $plant->getSpacing() ?? 0.1,
+            $finalLength,
+            $finalWidth,
+            $plantSpacing,
             null // Pas de plante à exclure pour un nouvel ajout
         );
 
-        if ($collision !== null) {
-            $collisionPlantName = $collision->getPlantId() ? $collision->getPlantId()->getName() : 'une plante';
+        if ($collisions !== null && !empty($collisions)) {
+            // Construire le message avec toutes les plantes en collision
+            $collisionMessages = [];
+            $conflictingPlantsInfo = [];
+
+            foreach ($collisions as $collision) {
+                $collisionPlantName = $collision->getPlantId() ? $collision->getPlantId()->getName() : 'une plante';
+                $collisionPlant = $collision->getPlantId();
+
+                // Récupérer les dimensions de la plante en collision
+                $collisionLength = $collision->getLength() ?? ($collisionPlant ? $collisionPlant->getWidth() : 1.0);
+                $collisionWidth = $collision->getWidth() ?? ($collisionPlant ? $collisionPlant->getWidth() : 1.0);
+                $collisionPosX = $collision->getPosX();
+                $collisionPosY = $collision->getPosY();
+
+                $collisionMessages[] = sprintf(
+                    "'%s' à (%.1fm, %.1fm) - dimensions: %.1fm × %.1fm",
+                    $collisionPlantName,
+                    $collisionPosX,
+                    $collisionPosY,
+                    $collisionLength,
+                    $collisionWidth
+                );
+
+                $conflictingPlantsInfo[] = [
+                    'id' => $collision->getId(),
+                    'name' => $collisionPlantName,
+                    'position' => ['x' => $collisionPosX, 'y' => $collisionPosY],
+                    'dimensions' => ['length' => $collisionLength, 'width' => $collisionWidth]
+                ];
+            }
+
+            $message = "Cette position entre en conflit avec " . (count($collisions) > 1 ? "les plantes suivantes" : "la plante suivante") . " : " . implode(" ; ", $collisionMessages) . ". Veuillez déplacer cette plante ou choisir une autre position.";
+
             return $this->json([
                 'error' => 'Collision détectée',
-                'message' => "Cette position entre en conflit avec {$collisionPlantName}. Veuillez déplacer cette plante ou choisir une autre position.",
-                'conflicting_plant_id' => $collision->getId(),
-                'conflicting_plant_name' => $collisionPlantName
+                'message' => $message,
+                'conflicting_plants' => $conflictingPlantsInfo
             ], Response::HTTP_CONFLICT);
         }
 
         // Vérifier que la plante est dans les limites du jardin
-        $plantWidth = $plant->getWidth() ?? 0.2;
-        $plantHeight = $plant->getHeight() ?? 0.2;
-        $plantSpacing = $plant->getSpacing() ?? 0.1;
-        $totalWidth = $plantWidth + $plantSpacing * 2;
-        $totalHeight = $plantHeight + $plantSpacing * 2;
+        $totalLength = $finalLength + $plantSpacing * 2;
+        $totalWidth = $finalWidth + $plantSpacing * 2;
 
         $gardenWidth = $garden->getWidth();
         $gardenHeight = $garden->getHeight();
 
         // Calculer les limites de la plante
-        $leftBound = $data['pos_x'] - $totalWidth / 2;
-        $rightBound = $data['pos_x'] + $totalWidth / 2;
-        $topBound = $data['pos_y'] - $totalHeight / 2;
-        $bottomBound = $data['pos_y'] + $totalHeight / 2;
+        $leftBound = $data['pos_x'] - $totalLength / 2;
+        $rightBound = $data['pos_x'] + $totalLength / 2;
+        $topBound = $data['pos_y'] - $totalWidth / 2;
+        $bottomBound = $data['pos_y'] + $totalWidth / 2;
 
         if (
             $leftBound < 0 ||
@@ -179,8 +218,8 @@ final class GardenPlantsController extends AbstractController
                     $gardenHeight,
                     $data['pos_x'],
                     $data['pos_y'],
-                    $totalWidth,
-                    $totalHeight
+                    $totalLength,
+                    $totalWidth
                 )
             ], Response::HTTP_BAD_REQUEST);
         }
@@ -191,6 +230,8 @@ final class GardenPlantsController extends AbstractController
             ->setPlantedOn($plantedOn)
             ->setExpectedHarvest($expectedHarvest)
             ->setNotes($data['notes'] ?? null)
+            ->setLength($plantLength)
+            ->setWidth($plantWidth)
             ->setPlantId($plant)
             ->setStatusId($status)
             ->setGardenId($garden)
@@ -311,20 +352,20 @@ final class GardenPlantsController extends AbstractController
 
     /**
      * Vérifie si une position entre en collision avec d'autres plantes
-     * @return GardenPlants|null La plante en collision, ou null si pas de collision
+     * @return array|null Tableau des plantes en collision, ou null si pas de collision
      */
     private function checkCollision(
         $garden,
         GardenPlantsRepository $gardenPlantsRepository,
         float $posX,
         float $posY,
+        float $plantLength,
         float $plantWidth,
-        float $plantHeight,
         float $plantSpacing,
         ?int $excludePlantId = null,
         ?float $originalX = null,
         ?float $originalY = null
-    ): ?GardenPlants {
+    ): ?array {
         // Si la position n'a pas changé (tolérance de 1cm), permettre le déplacement
         if ($originalX !== null && $originalY !== null) {
             $tolerance = 0.01;
@@ -334,17 +375,18 @@ final class GardenPlantsController extends AbstractController
         }
 
         // Calculer les limites de la nouvelle plante
+        $totalLength = $plantLength + $plantSpacing * 2;
         $totalWidth = $plantWidth + $plantSpacing * 2;
-        $totalHeight = $plantHeight + $plantSpacing * 2;
         $bounds = [
-            'left' => $posX - $totalWidth / 2,
-            'right' => $posX + $totalWidth / 2,
-            'top' => $posY - $totalHeight / 2,
-            'bottom' => $posY + $totalHeight / 2,
+            'left' => $posX - $totalLength / 2,
+            'right' => $posX + $totalLength / 2,
+            'top' => $posY - $totalWidth / 2,
+            'bottom' => $posY + $totalWidth / 2,
         ];
 
         // Récupérer toutes les plantes du jardin
         $existingPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden->getId()]);
+        $collisions = [];
 
         foreach ($existingPlants as $existingPlant) {
             // Exclure la plante en cours de déplacement
@@ -353,17 +395,18 @@ final class GardenPlantsController extends AbstractController
             }
 
             $existingPlantEntity = $existingPlant->getPlantId();
-            $existingWidth = $existingPlantEntity->getWidth() ?? 1.0;
-            $existingHeight = $existingPlantEntity->getHeight() ?? 1.0;
+            // Utiliser les dimensions personnalisées si disponibles, sinon les valeurs par défaut
+            $existingLength = $existingPlant->getLength() ?? ($existingPlant->getWidth() ?? ($existingPlantEntity->getWidth() ?? 1.0));
+            $existingWidth = $existingPlant->getWidth() ?? ($existingPlantEntity->getWidth() ?? 1.0);
             $existingSpacing = $existingPlantEntity->getSpacing() ?? 2.0;
+            $existingTotalLength = $existingLength + $existingSpacing * 2;
             $existingTotalWidth = $existingWidth + $existingSpacing * 2;
-            $existingTotalHeight = $existingHeight + $existingSpacing * 2;
 
             $existingBounds = [
-                'left' => $existingPlant->getPosX() - $existingTotalWidth / 2,
-                'right' => $existingPlant->getPosX() + $existingTotalWidth / 2,
-                'top' => $existingPlant->getPosY() - $existingTotalHeight / 2,
-                'bottom' => $existingPlant->getPosY() + $existingTotalHeight / 2,
+                'left' => $existingPlant->getPosX() - $existingTotalLength / 2,
+                'right' => $existingPlant->getPosX() + $existingTotalLength / 2,
+                'top' => $existingPlant->getPosY() - $existingTotalWidth / 2,
+                'bottom' => $existingPlant->getPosY() + $existingTotalWidth / 2,
             ];
 
             // Vérifier si les rectangles se chevauchent
@@ -373,11 +416,11 @@ final class GardenPlantsController extends AbstractController
                     $bounds['bottom'] < $existingBounds['top'] ||
                     $bounds['top'] > $existingBounds['bottom'])
             ) {
-                return $existingPlant;
+                $collisions[] = $existingPlant;
             }
         }
 
-        return null;
+        return !empty($collisions) ? $collisions : null;
     }
 
     #[Route('/api/garden/{gardenId}/plants/{plantId}', name: 'api_delete_garden_plant', methods: ['DELETE'])]
