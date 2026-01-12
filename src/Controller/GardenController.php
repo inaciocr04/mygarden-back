@@ -10,6 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Request;
 use Doctrine\ORM\EntityManagerInterface;
 use App\Repository\UserRepository;
+use App\Repository\GardenPlantsRepository;
 use App\Entity\Gardens;
 use App\Entity\User;
 
@@ -17,18 +18,28 @@ use App\Entity\User;
 final class GardenController extends AbstractController
 {
     #[Route('/api/garden', name: 'api_get_gardens', methods: ['GET'])]
-    public function getGardens(GardensRepository $gardensRepository, UserRepository $usersRepository): JsonResponse
+    public function getGardens(GardensRepository $gardensRepository, UserRepository $usersRepository, GardenPlantsRepository $gardenPlantsRepository): JsonResponse
     {
         $user = $this->getUser();
         if (!$user instanceof User) {
             return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
         }
         $gardens = $gardensRepository->findBy(['user_id' => $usersRepository->find($user->getId())]);
-        return $this->json(['gardens' => $gardens], Response::HTTP_OK, [], ['groups' => 'garden']);
+        
+        // Ajouter le nombre de plantes pour chaque jardin
+        $gardensData = [];
+        foreach ($gardens as $garden) {
+            $plantCount = $gardenPlantsRepository->count(['garden_id' => $garden]);
+            $gardenArray = json_decode($this->json($garden, Response::HTTP_OK, [], ['groups' => 'garden'])->getContent(), true);
+            $gardenArray['plant_count'] = $plantCount;
+            $gardensData[] = $gardenArray;
+        }
+        
+        return $this->json(['gardens' => $gardensData], Response::HTTP_OK);
     }
 
     #[Route('/api/garden/{id}', name: 'api_get_garden', methods: ['GET'])]
-    public function getGarden(int $id, GardensRepository $gardensRepository): JsonResponse
+    public function getGarden(int $id, GardensRepository $gardensRepository, GardenPlantsRepository $gardenPlantsRepository): JsonResponse
     {
         $user = $this->getUser();
         if (!$user instanceof User) {
@@ -42,7 +53,7 @@ final class GardenController extends AbstractController
         if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
             return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
         }
-        return $this->json(['garden' => $garden], Response::HTTP_OK, [], ['groups' => 'garden']);
+        return $this->json(['garden' => $garden], Response::HTTP_OK, [], ['groups' => ['garden']]);
     }
 
     #[Route('/api/garden', name: 'api_create_garden', methods: ['POST'])]
@@ -77,5 +88,29 @@ final class GardenController extends AbstractController
         $entityManager->persist($garden);
         $entityManager->flush();
         return $this->json(['garden' => $garden], Response::HTTP_CREATED, [], ['groups' => 'garden']);
+    }
+
+    #[Route('/api/garden/{id}', name: 'api_delete_garden', methods: ['DELETE'])
+    ]
+    public function deleteGarden(int $id, EntityManagerInterface $entityManager, GardensRepository $gardensRepository, GardenPlantsRepository $gardenPlantsRepository)
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        }
+        $garden = $gardensRepository->find($id);
+        if (!$garden) {
+            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
+        }
+        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
+            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
+        }
+        $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
+        foreach ($gardenPlants as $gardenPlant) {
+            $entityManager->remove($gardenPlant);
+        }
+        $entityManager->remove($garden);
+        $entityManager->flush();
+        return $this->json(['message' => 'Jardin supprimé avec succès'], Response::HTTP_OK);
     }
 }

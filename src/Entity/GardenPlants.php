@@ -65,6 +65,14 @@ class GardenPlants
     #[ORM\OneToMany(targetEntity: ProductionLogs::class, mappedBy: 'garden_plant_id')]
     private Collection $productionLogs;
 
+    #[ORM\Column(nullable: true)]
+    #[Groups(['garden_plant'])]
+    private ?float $length = null;
+
+    #[ORM\Column(nullable: true)]
+    #[Groups(['garden_plant'])]
+    private ?float $width = null;
+
     public function __construct()
     {
         $this->productionLogs = new ArrayCollection();
@@ -221,6 +229,30 @@ class GardenPlants
                 $productionLog->setGardenPlantId(null);
             }
         }
+
+        return $this;
+    }
+
+    public function getLength(): ?float
+    {
+        return $this->length;
+    }
+
+    public function setLength(float $length): static
+    {
+        $this->length = $length;
+
+        return $this;
+    }
+
+    public function getWidth(): ?float
+    {
+        return $this->width;
+    }
+
+    public function setWidth(float $width): static
+    {
+        $this->width = $width;
 
         return $this;
     }
