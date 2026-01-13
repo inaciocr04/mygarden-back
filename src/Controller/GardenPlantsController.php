@@ -344,6 +344,32 @@ final class GardenPlantsController extends AbstractController
             }
         }
 
+        // Mettre à jour planted_on et recalculer expected_harvest
+        if (isset($data['planted_on'])) {
+            $plantedOn = \DateTime::createFromFormat('Y-m-d', $data['planted_on']);
+            if (!$plantedOn) {
+                return $this->json(['error' => 'Format planted_on invalide, attendu Y-m-d'], Response::HTTP_BAD_REQUEST);
+            }
+            $gardenPlant->setPlantedOn($plantedOn);
+
+            // Recalculer expected_harvest
+            $plant = $gardenPlant->getPlantId();
+            if ($plant) {
+                $expectedHarvest = (clone $plantedOn)->modify('+' . (int) $plant->getGetTimePlant() . ' days');
+                if ($expectedHarvest) {
+                    $gardenPlant->setExpectedHarvest($expectedHarvest);
+                }
+            }
+        }
+
+        // Mettre à jour length et width
+        if (isset($data['length'])) {
+            $gardenPlant->setLength($data['length'] !== null && $data['length'] !== '' ? (float) $data['length'] : null);
+        }
+        if (isset($data['width'])) {
+            $gardenPlant->setWidth($data['width'] !== null && $data['width'] !== '' ? (float) $data['width'] : null);
+        }
+
         $gardenPlant->setUpdatedAt(new \DateTime());
         $entityManager->flush();
 
