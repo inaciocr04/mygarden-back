@@ -20,10 +20,10 @@ class AppFixtures extends Fixture
 
     public function load(ObjectManager $manager): void
     {
-        $user = $this->createUser("user@mygarden.com", "password", ["ROLE_USER"]);
+        $user = $this->createUser("user@mygarden.com", "password", ["ROLE_USER"], "user");
         $manager->persist($user);
 
-        $admin = $this->createUser("admin@mygarden.com", "password", ["ROLE_ADMIN"]);
+        $admin = $this->createUser("admin@mygarden.com", "password", ["ROLE_ADMIN"], "admin");
         $manager->persist($admin);
 
         for ($i = 0; $i < 5; $i++) {
@@ -41,9 +41,10 @@ class AppFixtures extends Fixture
         $manager->flush();
     }
 
-    public function createUser(String $email, String $password, array $roles): User
+    public function createUser(String $email, String $password, array $roles, String $pseudo): User
     {
         $user = new User();
+        $user->setPseudo($pseudo);
         $user->setEmail($email);
         $user->setRoles($roles);
         $user->setPassword($this->hasher->hashPassword($user, $password));
