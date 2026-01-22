@@ -12,17 +12,17 @@ use Doctrine\ORM\EntityManagerInterface;
 use App\Repository\UserRepository;
 use App\Repository\GardenPlantsRepository;
 use App\Entity\Gardens;
-use App\Entity\User;
+use App\Service\SecurityService;
 
 
 final class GardenController extends AbstractController
 {
     #[Route('/api/garden', name: 'api_get_gardens', methods: ['GET'])]
-    public function getGardens(GardensRepository $gardensRepository, UserRepository $usersRepository, GardenPlantsRepository $gardenPlantsRepository): JsonResponse
+    public function getGardens(SecurityService $securityService, GardensRepository $gardensRepository, UserRepository $usersRepository, GardenPlantsRepository $gardenPlantsRepository): JsonResponse
     {
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        $user = $securityService->getAuthenticatedUser();
+        if (!$user) {
+            return $securityService->createUnauthorizedResponse();
         }
         $gardens = $gardensRepository->findBy(['user_id' => $usersRepository->find($user->getId())]);
         
@@ -39,25 +39,27 @@ final class GardenController extends AbstractController
     }
 
     #[Route('/api/garden/{id}', name: 'api_get_garden', methods: ['GET'])]
-    public function getGarden(int $id, GardensRepository $gardensRepository, GardenPlantsRepository $gardenPlantsRepository): JsonResponse
+    public function getGarden(int $id, SecurityService $securityService, GardenPlantsRepository $gardenPlantsRepository): JsonResponse
     {
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($id);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            $garden = $securityService->getGarden($id);
+            if (!$garden) {
+                return $securityService->createGardenNotFoundResponse();
+            }
+            return $securityService->createForbiddenResponse();
         }
-        $garden = $gardensRepository->find($id);
-        if (!$garden) {
-            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
-        }
-        // Vérifier que le jardin appartient à l'utilisateur
-        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
-            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
-        }
+
+        $garden = $result['garden'];
         return $this->json(['garden' => $garden], Response::HTTP_OK, [], ['groups' => ['garden']]);
     }
 
     #[Route('/api/garden', name: 'api_create_garden', methods: ['POST'])]
-    public function createGarden(Request $request, EntityManagerInterface $entityManager, UserRepository $usersRepository): JsonResponse
+    public function createGarden(Request $request, SecurityService $securityService, EntityManagerInterface $entityManager, UserRepository $usersRepository): JsonResponse
     {
         $data = json_decode($request->getContent(), true);
         if (!$data) {
@@ -71,9 +73,9 @@ final class GardenController extends AbstractController
             }
         }
 
-        $user = $this->getUser();
+        $user = $securityService->getAuthenticatedUser();
         if (!$user) {
-            return $this->json(['error' => 'Utilisateur introuvable'], Response::HTTP_NOT_FOUND);
+            return $securityService->createUnauthorizedResponse();
         }
 
         $garden = (new Gardens())
@@ -90,21 +92,23 @@ final class GardenController extends AbstractController
         return $this->json(['garden' => $garden], Response::HTTP_CREATED, [], ['groups' => 'garden']);
     }
 
-    #[Route('/api/garden/{id}', name: 'api_delete_garden', methods: ['DELETE'])
-    ]
-    public function deleteGarden(int $id, EntityManagerInterface $entityManager, GardensRepository $gardensRepository, GardenPlantsRepository $gardenPlantsRepository)
+    #[Route('/api/garden/{id}', name: 'api_delete_garden', methods: ['DELETE'])]
+    public function deleteGarden(int $id, SecurityService $securityService, EntityManagerInterface $entityManager, GardenPlantsRepository $gardenPlantsRepository)
     {
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($id);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            $garden = $securityService->getGarden($id);
+            if (!$garden) {
+                return $securityService->createGardenNotFoundResponse();
+            }
+            return $securityService->createForbiddenResponse();
         }
-        $garden = $gardensRepository->find($id);
-        if (!$garden) {
-            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
-        }
-        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
-            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
-        }
+
+        $garden = $result['garden'];
         $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
         foreach ($gardenPlants as $gardenPlant) {
             $entityManager->remove($gardenPlant);
