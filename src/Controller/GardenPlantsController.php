@@ -8,7 +8,6 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Request;
 use Doctrine\ORM\EntityManagerInterface;
-use App\Repository\GardensRepository;
 use App\Repository\PlantsRepository;
 use App\Repository\GardenPlantsRepository;
 use App\Repository\StatusesRepository;
@@ -16,30 +15,30 @@ use App\Repository\PlantTypesRepository;
 use App\Entity\GardenPlants;
 use App\Entity\Plants;
 use App\Entity\PlantTypes;
-use App\Entity\User;
+use App\Service\SecurityService;
 
 final class GardenPlantsController extends AbstractController
 {
     #[Route('/api/garden/{gardenId}/plants', name: 'api_get_garden_plants', methods: ['GET'])]
     public function getGardenPlants(
         int $gardenId,
-        GardensRepository $gardensRepository,
+        SecurityService $securityService,
         GardenPlantsRepository $gardenPlantsRepository
     ): JsonResponse {
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            $garden = $securityService->getGarden($gardenId);
+            if (!$garden) {
+                return $securityService->createGardenNotFoundResponse();
+            }
+            return $securityService->createForbiddenResponse();
         }
 
-        $garden = $gardensRepository->find($gardenId);
-        if (!$garden) {
-            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        // Vérifier que le jardin appartient à l'utilisateur
-        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
-            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
-        }
+        $garden = $result['garden'];
 
         $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
         return $this->json(['garden_plants' => $gardenPlants], Response::HTTP_OK, [], ['groups' => ['garden_plant', 'plant', 'garden']]);
@@ -49,8 +48,8 @@ final class GardenPlantsController extends AbstractController
     public function addPlantToGarden(
         int $gardenId,
         Request $request,
+        SecurityService $securityService,
         EntityManagerInterface $entityManager,
-        GardensRepository $gardensRepository,
         PlantsRepository $plantsRepository,
         StatusesRepository $statusesRepository,
         PlantTypesRepository $plantTypesRepository,
@@ -73,10 +72,20 @@ final class GardenPlantsController extends AbstractController
             return $this->json(['error' => 'plant_id ou trefle_plant_id requis'], Response::HTTP_BAD_REQUEST);
         }
 
-        $garden = $gardensRepository->find($gardenId);
-        if (!$garden) {
-            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            $garden = $securityService->getGarden($gardenId);
+            if (!$garden) {
+                return $securityService->createGardenNotFoundResponse();
+            }
+            return $securityService->createForbiddenResponse();
         }
+
+        $garden = $result['garden'];
 
         // Si trefle_plant_id est fourni, vérifier/créer la plante via api_id
         if (!empty($data['trefle_plant_id'])) {
@@ -129,13 +138,15 @@ final class GardenPlantsController extends AbstractController
         // Utiliser les dimensions personnalisées si fournies, sinon utiliser les valeurs par défaut de la plante
         $plantLength = $data['length'] ?? null;
         $plantWidth = $data['width'] ?? null;
+        $plantSpacing = $data['spacing'] ?? null;
+        $plantHeight = $data['height'] ?? null;
 
         // Si length ou width ne sont pas fournis, utiliser les valeurs par défaut de la plante
         // length correspond à la dimension horizontale (X), width à la dimension verticale (Y)
         // Pour l'instant, on utilise width pour les deux si length n'est pas fourni
         $finalLength = $plantLength ?? ($plantWidth ?? ($plant->getWidth() ?? 1.0));
         $finalWidth = $plantWidth ?? ($plant->getWidth() ?? 1.0);
-        $plantSpacing = $plant->getSpacing() ?? 2.0;
+        $finalSpacing = $plantSpacing ?? ($plant->getSpacing() ?? 2.0);
 
         // Vérifier les collisions avant d'ajouter la plante
         $gardenPlantsRepository = $entityManager->getRepository(GardenPlants::class);
@@ -146,7 +157,7 @@ final class GardenPlantsController extends AbstractController
             (float) $data['pos_y'],
             $finalLength,
             $finalWidth,
-            $plantSpacing,
+            $finalSpacing,
             null // Pas de plante à exclure pour un nouvel ajout
         );
 
@@ -192,8 +203,8 @@ final class GardenPlantsController extends AbstractController
         }
 
         // Vérifier que la plante est dans les limites du jardin
-        $totalLength = $finalLength + $plantSpacing * 2;
-        $totalWidth = $finalWidth + $plantSpacing * 2;
+        $totalLength = $finalLength + $finalSpacing * 2;
+        $totalWidth = $finalWidth + $finalSpacing * 2;
 
         $gardenWidth = $garden->getWidth();
         $gardenHeight = $garden->getHeight();
@@ -232,6 +243,8 @@ final class GardenPlantsController extends AbstractController
             ->setNotes($data['notes'] ?? null)
             ->setLength($plantLength)
             ->setWidth($plantWidth)
+            ->setSpacing($plantSpacing)
+            ->setHeight($plantHeight)
             ->setPlantId($plant)
             ->setStatusId($status)
             ->setGardenId($garden)
@@ -247,25 +260,25 @@ final class GardenPlantsController extends AbstractController
         int $gardenId,
         int $plantId,
         Request $request,
+        SecurityService $securityService,
         EntityManagerInterface $entityManager,
-        GardensRepository $gardensRepository,
         GardenPlantsRepository $gardenPlantsRepository,
         StatusesRepository $statusesRepository
     ): JsonResponse {
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            $garden = $securityService->getGarden($gardenId);
+            if (!$garden) {
+                return $securityService->createGardenNotFoundResponse();
+            }
+            return $securityService->createForbiddenResponse();
         }
 
-        $garden = $gardensRepository->find($gardenId);
-        if (!$garden) {
-            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        // Vérifier que le jardin appartient à l'utilisateur
-        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
-            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
-        }
+        $garden = $result['garden'];
 
         $gardenPlant = $gardenPlantsRepository->find($plantId);
         if (!$gardenPlant) {
@@ -362,12 +375,18 @@ final class GardenPlantsController extends AbstractController
             }
         }
 
-        // Mettre à jour length et width
+        // Mettre à jour length, width, spacing et height
         if (isset($data['length'])) {
             $gardenPlant->setLength($data['length'] !== null && $data['length'] !== '' ? (float) $data['length'] : null);
         }
         if (isset($data['width'])) {
             $gardenPlant->setWidth($data['width'] !== null && $data['width'] !== '' ? (float) $data['width'] : null);
+        }
+        if (isset($data['spacing'])) {
+            $gardenPlant->setSpacing($data['spacing'] !== null && $data['spacing'] !== '' ? (float) $data['spacing'] : null);
+        }
+        if (isset($data['height'])) {
+            $gardenPlant->setHeight($data['height'] !== null && $data['height'] !== '' ? (float) $data['height'] : null);
         }
 
         $gardenPlant->setUpdatedAt(new \DateTime());
@@ -453,24 +472,24 @@ final class GardenPlantsController extends AbstractController
     public function deleteGardenPlant(
         int $gardenId,
         int $plantId,
+        SecurityService $securityService,
         EntityManagerInterface $entityManager,
-        GardensRepository $gardensRepository,
         GardenPlantsRepository $gardenPlantsRepository
     ): JsonResponse {
-        $user = $this->getUser();
-        if (!$user instanceof User) {
-            return $this->json(['error' => 'Utilisateur non authentifié'], Response::HTTP_UNAUTHORIZED);
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            $garden = $securityService->getGarden($gardenId);
+            if (!$garden) {
+                return $securityService->createGardenNotFoundResponse();
+            }
+            return $securityService->createForbiddenResponse();
         }
 
-        $garden = $gardensRepository->find($gardenId);
-        if (!$garden) {
-            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
-        }
-
-        // Vérifier que le jardin appartient à l'utilisateur
-        if ($garden->getUserId() && $garden->getUserId()->getId() !== $user->getId()) {
-            return $this->json(['error' => 'Accès non autorisé'], Response::HTTP_FORBIDDEN);
-        }
+        $garden = $result['garden'];
 
         $gardenPlant = $gardenPlantsRepository->find($plantId);
         if (!$gardenPlant) {
