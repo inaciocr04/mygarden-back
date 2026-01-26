@@ -594,37 +594,38 @@ final class GardenPlantsController extends AbstractController
                 return null;
             }
 
-            // Créer ou récupérer le type de plante (basé sur le genre/genus) en utilisant la logique du PlantTypeController
+            // Créer ou récupérer le type de plante (basé sur la famille/family) en utilisant la logique du PlantTypeController
             error_log("Étape 6: Création/récupération du type de plante");
 
-            // Récupérer le genre (peut être un tableau ou une chaîne)
-            $genusRaw = $treflePlant['genus'] ?? null;
-            if (is_array($genusRaw)) {
-                // Si c'est un tableau, prendre la première valeur ou le nom
-                $genusName = $genusRaw['name'] ?? $genusRaw[0] ?? 'Autre';
+            // Récupérer la famille (peut être un objet avec id et name, ou une chaîne)
+            $familyRaw = $treflePlant['family'] ?? null;
+            if (is_array($familyRaw)) {
+                // Si c'est un tableau/objet, prendre le nom
+                $familyName = $familyRaw['name'] ?? $familyRaw[0] ?? 'Autre';
+                $familyId = $familyRaw['id'] ?? null;
             } else {
-                $genusName = $genusRaw ?? 'Autre';
+                $familyName = $familyRaw ?? 'Autre';
+                $familyId = null;
             }
 
             // S'assurer que c'est une chaîne
-            $genusName = (string) $genusName;
+            $familyName = (string) $familyName;
 
-            $genusId = $treflePlant['genus_id'] ?? null;
-            // S'assurer que genusId est un entier ou null
-            if ($genusId !== null) {
-                $genusId = is_array($genusId) ? ($genusId['id'] ?? null) : (int) $genusId;
+            // S'assurer que familyId est un entier ou null
+            if ($familyId !== null) {
+                $familyId = is_array($familyId) ? ($familyId['id'] ?? null) : (int) $familyId;
             }
 
-            error_log("  - Genre (raw): " . json_encode($treflePlant['genus'] ?? 'null'));
-            error_log("  - Genre (traité): {$genusName}");
-            error_log("  - Genre ID (api_id): " . ($genusId ?? 'null'));
+            error_log("  - Famille (raw): " . json_encode($treflePlant['family'] ?? 'null'));
+            error_log("  - Famille (traité): {$familyName}");
+            error_log("  - Famille ID (api_id): " . ($familyId ?? 'null'));
 
-            if (empty($genusName) || $genusName === 'Autre' || $genusName === 'null') {
-                error_log("  ⚠ Genre invalide, utilisation de 'Autre'");
-                $genusName = 'Autre';
+            if (empty($familyName) || $familyName === 'Autre' || $familyName === 'null') {
+                error_log("  ⚠ Famille invalide, utilisation de 'Autre'");
+                $familyName = 'Autre';
             }
 
-            $plantType = $this->getOrCreatePlantType($genusName, $genusId, $plantTypesRepository, $entityManager);
+            $plantType = $this->getOrCreatePlantType($familyName, $familyId, $plantTypesRepository, $entityManager);
 
             if (!$plantType) {
                 error_log("✗ ERREUR: Impossible de créer ou récupérer le type de plante");

@@ -121,4 +121,96 @@ final class ProductionLogsController extends AbstractController
             ['groups' => ['production_log', 'garden_plant', 'plant']]
         );
     }   
+    #[Route('/api/production-logs/{id}', name: 'api_update_production_log', methods: ['PUT'])]
+    public function updateProductionLog(
+        int $id,
+        Request $request,
+        SecurityService $securityService,
+        ProductionLogsRepository $productionLogsRepository,
+        EntityManagerInterface $entityManager
+    ): JsonResponse {
+        $productionLog = $productionLogsRepository->find($id);
+        if (!$productionLog) {
+            return $this->json(['error' => 'Production log introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Vérifier que l'utilisateur est propriétaire du jardin
+        $gardenId = $productionLog->getGardenPlantId()?->getGardenId()?->getId();
+        if (!$gardenId) {
+            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            return $securityService->createForbiddenResponse();
+        }
+
+        $data = json_decode($request->getContent(), true);
+        if (!$data) {
+            return $this->json(['error' => 'Données invalides'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Mettre à jour les champs si fournis
+        if (isset($data['harvested_quantity'])) {
+            $productionLog->setHarvestedQuantity((float) $data['harvested_quantity']);
+        }
+        if (isset($data['date'])) {
+            $date = new \DateTime($data['date']);
+            $productionLog->setDate($date);
+        }
+        if (isset($data['unit'])) {
+            $productionLog->setUnit($data['unit']);
+        }
+        if (isset($data['notes'])) {
+            $productionLog->setNotes($data['notes']);
+        }
+
+        $productionLog->setUpdatedAt(new \DateTime());
+        $entityManager->flush();
+
+        return $this->json(
+            ['production_log' => $productionLog], 
+            Response::HTTP_OK, 
+            [], 
+            ['groups' => ['production_log', 'garden_plant', 'plant']]
+        );
+    }
+
+    #[Route('/api/production-logs/{id}', name: 'api_delete_production_log', methods: ['DELETE'])]
+    public function deleteProductionLog(
+        int $id,
+        SecurityService $securityService,
+        ProductionLogsRepository $productionLogsRepository,
+        EntityManagerInterface $entityManager
+    ): JsonResponse {
+        $productionLog = $productionLogsRepository->find($id);
+        if (!$productionLog) {
+            return $this->json(['error' => 'Production log introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Vérifier que l'utilisateur est propriétaire du jardin
+        $gardenId = $productionLog->getGardenPlantId()?->getGardenId()?->getId();
+        if (!$gardenId) {
+            return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
+        }
+
+        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
+        if (!$result) {
+            $user = $securityService->getAuthenticatedUser();
+            if (!$user) {
+                return $securityService->createUnauthorizedResponse();
+            }
+            return $securityService->createForbiddenResponse();
+        }
+
+        $entityManager->remove($productionLog);
+        $entityManager->flush();
+
+        return $this->json(['message' => 'Récolte supprimée avec succès'], Response::HTTP_OK);
+    }
+
 }
