@@ -92,6 +92,30 @@ class SecurityService
     }
 
     /**
+     * Vérifie l'accès au jardin : authentification + propriété.
+     * Retourne soit les données ['garden' => Gardens, 'user' => User], soit la JsonResponse d'erreur à renvoyer.
+     *
+     * @param int $gardenId
+     * @return array{garden: Gardens, user: User}|JsonResponse
+     */
+    public function requireGardenAccess(int $gardenId): array|JsonResponse
+    {
+        $result = $this->requireAuthenticatedUserAndGardenOwnership($gardenId);
+        if ($result) {
+            return $result;
+        }
+        $user = $this->getAuthenticatedUser();
+        if (!$user) {
+            return $this->createUnauthorizedResponse();
+        }
+        $garden = $this->getGarden($gardenId);
+        if (!$garden) {
+            return $this->createGardenNotFoundResponse();
+        }
+        return $this->createForbiddenResponse();
+    }
+
+    /**
      * Crée une réponse JSON d'erreur pour un utilisateur non authentifié
      */
     public function createUnauthorizedResponse(): JsonResponse
