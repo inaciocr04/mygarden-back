@@ -41,20 +41,11 @@ final class GardenController extends AbstractController
     #[Route('/api/garden/{id}', name: 'api_get_garden', methods: ['GET'])]
     public function getGarden(int $id, SecurityService $securityService, GardenPlantsRepository $gardenPlantsRepository): JsonResponse
     {
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($id);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($id);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($id);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
         return $this->json(['garden' => $garden], Response::HTTP_OK, [], ['groups' => ['garden']]);
     }
 
@@ -95,20 +86,11 @@ final class GardenController extends AbstractController
     #[Route('/api/garden/{id}', name: 'api_delete_garden', methods: ['DELETE'])]
     public function deleteGarden(int $id, SecurityService $securityService, EntityManagerInterface $entityManager, GardenPlantsRepository $gardenPlantsRepository)
     {
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($id);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($id);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($id);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
         $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
         foreach ($gardenPlants as $gardenPlant) {
             $entityManager->remove($gardenPlant);

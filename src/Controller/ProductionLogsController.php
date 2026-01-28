@@ -22,20 +22,11 @@ final class ProductionLogsController extends AbstractController
         GardenPlantsRepository $gardenPlantsRepository,
         ProductionLogsRepository $productionLogsRepository
     ): JsonResponse {
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($gardenId);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
 
         // Récupérer toutes les plantes du jardin
         $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
@@ -63,20 +54,11 @@ final class ProductionLogsController extends AbstractController
         GardenPlantsRepository $gardenPlantsRepository,
         EntityManagerInterface $entityManager
     ): JsonResponse {
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($gardenId);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
 
         $data = json_decode($request->getContent(), true);
         if (!$data) {
@@ -140,13 +122,9 @@ final class ProductionLogsController extends AbstractController
             return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
 
         $data = json_decode($request->getContent(), true);
@@ -198,13 +176,9 @@ final class ProductionLogsController extends AbstractController
             return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
 
         $entityManager->remove($productionLog);

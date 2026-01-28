@@ -25,20 +25,11 @@ final class GardenPlantsController extends AbstractController
         SecurityService $securityService,
         GardenPlantsRepository $gardenPlantsRepository
     ): JsonResponse {
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($gardenId);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
 
         $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
         return $this->json(['garden_plants' => $gardenPlants], Response::HTTP_OK, [], ['groups' => ['garden_plant', 'plant', 'garden']]);
@@ -72,20 +63,11 @@ final class GardenPlantsController extends AbstractController
             return $this->json(['error' => 'plant_id ou trefle_plant_id requis'], Response::HTTP_BAD_REQUEST);
         }
 
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($gardenId);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
 
         // Si trefle_plant_id est fourni, vérifier/créer la plante via api_id
         if (!empty($data['trefle_plant_id'])) {
@@ -265,20 +247,11 @@ final class GardenPlantsController extends AbstractController
         GardenPlantsRepository $gardenPlantsRepository,
         StatusesRepository $statusesRepository
     ): JsonResponse {
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($gardenId);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
 
         $gardenPlant = $gardenPlantsRepository->find($plantId);
         if (!$gardenPlant) {
@@ -476,20 +449,11 @@ final class GardenPlantsController extends AbstractController
         EntityManagerInterface $entityManager,
         GardenPlantsRepository $gardenPlantsRepository
     ): JsonResponse {
-        $result = $securityService->requireAuthenticatedUserAndGardenOwnership($gardenId);
-        if (!$result) {
-            $user = $securityService->getAuthenticatedUser();
-            if (!$user) {
-                return $securityService->createUnauthorizedResponse();
-            }
-            $garden = $securityService->getGarden($gardenId);
-            if (!$garden) {
-                return $securityService->createGardenNotFoundResponse();
-            }
-            return $securityService->createForbiddenResponse();
+        $access = $securityService->requireGardenAccess($gardenId);
+        if ($access instanceof JsonResponse) {
+            return $access;
         }
-
-        $garden = $result['garden'];
+        $garden = $access['garden'];
 
         $gardenPlant = $gardenPlantsRepository->find($plantId);
         if (!$gardenPlant) {
