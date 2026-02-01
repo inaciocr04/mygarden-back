@@ -493,7 +493,7 @@ final class GardenPlantsController extends AbstractController
             error_log("✗ Plante non trouvée en base, récupération depuis Trefle...");
 
             // Si elle n'existe pas, récupérer les détails depuis Trefle et créer la plante
-            $trefleToken = $_ENV['TREFL_TOKEN_API'] ?? getenv('TREFL_TOKEN_API') ?: 'usr-lr_9HLUbpqRGPrNP6yzhYzUtQyyevkMq8e6YuSyFCVA';
+            $trefleToken = $_ENV['TREFL_TOKEN_API'] ?? getenv('TREFL_TOKEN_API');
             $trefleUrl = "https://trefle.io/api/v1/plants/{$treflePlantId}?token={$trefleToken}";
 
             $ch = curl_init($trefleUrl);
