@@ -15,29 +15,28 @@ class Plants
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['plant', 'plant_type'])]
-
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?string $name = null;
 
     #[ORM\ManyToOne(inversedBy: 'plants')]
     #[ORM\JoinColumn(name: 'type_id', referencedColumnName: 'id')]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?PlantTypes $type_id = null;
 
     #[ORM\Column(nullable: true)]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?float $get_time_plant = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?\DateTimeInterface $created_at = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?\DateTimeInterface $updated_at = null;
 
     /**
@@ -47,15 +46,15 @@ class Plants
     private Collection $gardenPlants;
 
     #[ORM\Column]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?float $width = null;
 
     #[ORM\Column]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?float $height = null;
 
     #[ORM\Column]
-    #[Groups(['plant', 'plant_type'])]
+    #[Groups(['plant', 'plant_type', 'admin'])]
     private ?float $spacing = null;
 
     #[ORM\Column(nullable: true)]
