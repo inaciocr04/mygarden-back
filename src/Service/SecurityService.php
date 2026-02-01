@@ -18,6 +18,37 @@ class SecurityService
     }
 
     /**
+     * Vérifie si l'utilisateur connecté a le rôle admin
+     * 
+     * @return bool
+     */
+    public function isAdmin(): bool
+    {
+        $user = $this->getAuthenticatedUser();
+        if (!$user) {
+            return false;
+        }
+        return in_array('ROLE_ADMIN', $user->getRoles());
+    }
+
+    /**
+     * Vérifie que l'utilisateur est admin et retourne l'utilisateur ou une erreur
+     * 
+     * @return User|JsonResponse
+     */
+    public function requireAdmin(): User|JsonResponse
+    {
+        $user = $this->getAuthenticatedUser();
+        if (!$user) {
+            return $this->createUnauthorizedResponse();
+        }
+        if (!in_array('ROLE_ADMIN', $user->getRoles())) {
+            return $this->createForbiddenResponse('Accès réservé aux administrateurs');
+        }
+        return $user;
+    }
+
+    /**
      * Vérifie que l'utilisateur est authentifié
      * 
      * @return User|null Retourne l'utilisateur si authentifié, null sinon
@@ -140,10 +171,10 @@ class SecurityService
     /**
      * Crée une réponse JSON d'erreur pour un accès non autorisé
      */
-    public function createForbiddenResponse(): JsonResponse
+    public function createForbiddenResponse(string $message = 'Accès non autorisé'): JsonResponse
     {
         return new JsonResponse(
-            ['error' => 'Accès non autorisé'],
+            ['error' => $message],
             Response::HTTP_FORBIDDEN
         );
     }
