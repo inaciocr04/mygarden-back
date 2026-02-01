@@ -14,11 +14,11 @@ class Statuses
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['garden_plant'])]
+    #[Groups(['garden_plant', 'admin'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    #[Groups(['garden_plant'])]
+    #[Groups(['garden_plant', 'admin'])]
     private ?string $name = null;
 
     /**
