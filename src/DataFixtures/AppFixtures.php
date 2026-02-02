@@ -26,16 +26,20 @@ class AppFixtures extends Fixture
         $admin = $this->createUser("admin@mygarden.com", "password", ["ROLE_ADMIN"], "admin");
         $manager->persist($admin);
 
-        for ($i = 0; $i < 5; $i++) {
-            $plantType = $this->createPlantType("Plant Type " . $i);
-            $manager->persist($plantType);
+        // for ($i = 0; $i < 5; $i++) {
+        //     $plantType = $this->createPlantType("Plant Type " . $i);
+        //     $manager->persist($plantType);
 
-            for ($j = 0; $j < 10; $j++) {
-                $plant = $this->createPlant("Plant " . $j, $plantType, rand(1, 10), rand(1, 10), rand(1, 10), rand(1, 10), new \DateTime(), new \DateTime());
-                $manager->persist($plant);
-            }
+        //     for ($j = 0; $j < 10; $j++) {
+        //         $plant = $this->createPlant("Plant " . $j, $plantType, rand(1, 10), rand(1, 10), rand(1, 10), rand(1, 10), new \DateTime(), new \DateTime());
+        //         $manager->persist($plant);
+        //     }
+        // }
+
+        foreach (STATUSES_PLANT as $statuses) {
+            $statuses = $this->createStatusesPlant($statuses);
+            $manager->persist($statuses);
         }
-
 
 
         $manager->flush();
@@ -51,24 +55,44 @@ class AppFixtures extends Fixture
         return $user;
     }
 
-    public function createPlantType(String $name): PlantTypes
+    public function createStatusesPlant(String $name): Statuses
     {
-        $plantType = new PlantTypes();
-        $plantType->setName($name);
-        return $plantType;
+        $statuses = new Statuses();
+        $statuses->setName($name);
+        return $statuses;
     }
 
-    public function createPlant(String $name, PlantTypes $typeId, float $getTimePlant, float $width, float $height, float $spacing, \DateTime $createdAt, \DateTime $updatedAt): Plants
-    {
-        $plant = new Plants();
-        $plant->setName($name);
-        $plant->setTypeId($typeId);
-        $plant->setGetTimePlant($getTimePlant);
-        $plant->setCreatedAt(new \DateTime());
-        $plant->setUpdatedAt(new \DateTime());
-        $plant->setWidth($width);
-        $plant->setHeight($height);
-        $plant->setSpacing($spacing);
-        return $plant;
-    }
+    const STATUSES_PLANT = [
+        "Semé",
+        "Planté",
+        "Repiqué",
+        "Bouturé",
+        "Greffé",
+        "Transplanté",
+        "En pot",
+        "Sous abri",
+        "En croissance",
+        "En dormance",
+    ];
+
+    // public function createPlantType(String $name): PlantTypes
+    // {
+    //     $plantType = new PlantTypes();
+    //     $plantType->setName($name);
+    //     return $plantType;
+    // }
+
+    // public function createPlant(String $name, PlantTypes $typeId, float $getTimePlant, float $width, float $height, float $spacing, \DateTime $createdAt, \DateTime $updatedAt): Plants
+    // {
+    //     $plant = new Plants();
+    //     $plant->setName($name);
+    //     $plant->setTypeId($typeId);
+    //     $plant->setGetTimePlant($getTimePlant);
+    //     $plant->setCreatedAt(new \DateTime());
+    //     $plant->setUpdatedAt(new \DateTime());
+    //     $plant->setWidth($width);
+    //     $plant->setHeight($height);
+    //     $plant->setSpacing($spacing);
+    //     return $plant;
+    // }
 }
