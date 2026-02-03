@@ -8,6 +8,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use App\Entity\User;
 use App\Entity\Plants;
 use App\Entity\PlantTypes;
+use App\Entity\Statuses;
 
 class AppFixtures extends Fixture
 {
@@ -36,6 +37,10 @@ class AppFixtures extends Fixture
             }
         }
 
+        foreach (self::STATUSES_PLANT as $statusName) {
+            $status = $this->createStatusesPlant($statusName);
+            $manager->persist($status);
+        }
 
 
         $manager->flush();
@@ -71,4 +76,24 @@ class AppFixtures extends Fixture
         $plant->setSpacing($spacing);
         return $plant;
     }
+
+    public function createStatusesPlant(String $name): Statuses
+    {
+        $statuses = new Statuses();
+        $statuses->setName($name);
+        return $statuses;
+    }
+
+    const STATUSES_PLANT = [
+        "Semé",
+        "Planté",
+        "Repiqué",
+        "Bouturé",
+        "Greffé",
+        "Transplanté",
+        "En pot",
+        "Sous abri",
+        "En croissance",
+        "En dormance",
+    ];
 }

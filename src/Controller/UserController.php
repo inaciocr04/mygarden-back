@@ -59,9 +59,30 @@ final class UserController extends AbstractController
                 Response::HTTP_BAD_REQUEST
             );
         }
-        if (strlen($password) < 6) {
+
+        // Validation du mot de passe
+        $passwordLength = strlen($password);
+        if ($passwordLength < 8) {
             return $this->json(
-                ['error' => 'Le mot de passe doit contenir au moins 6 caractères'],
+                ['error' => 'Le mot de passe doit contenir au moins 8 caractères'],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+        if ($passwordLength > 128) {
+            return $this->json(
+                ['error' => 'Le mot de passe ne doit pas dépasser 128 caractères'],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+        if (!preg_match('/[A-Z]/', $password)) {
+            return $this->json(
+                ['error' => 'Le mot de passe doit contenir au moins une majuscule'],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+        if (!preg_match('/[!@#$%^&*()_+\-=\[\]{};\':"\\|,.<>\/?]/', $password)) {
+            return $this->json(
+                ['error' => 'Le mot de passe doit contenir au moins un caractère spécial (!@#$%^&*...)'],
                 Response::HTTP_BAD_REQUEST
             );
         }
