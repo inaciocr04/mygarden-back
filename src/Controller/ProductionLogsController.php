@@ -28,10 +28,8 @@ final class ProductionLogsController extends AbstractController
         }
         $garden = $access['garden'];
 
-        // Récupérer toutes les plantes du jardin
         $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
-        
-        // Récupérer tous les productionLogs pour ces plantes
+
         $allProductionLogs = [];
         foreach ($gardenPlants as $gardenPlant) {
             $productionLogs = $productionLogsRepository->findBy(['garden_plant_id' => $gardenPlant]);
@@ -39,9 +37,9 @@ final class ProductionLogsController extends AbstractController
         }
 
         return $this->json(
-            ['production_logs' => $allProductionLogs], 
-            Response::HTTP_OK, 
-            [], 
+            ['production_logs' => $allProductionLogs],
+            Response::HTTP_OK,
+            [],
             ['groups' => ['production_log', 'garden_plant', 'plant']]
         );
     }
@@ -65,7 +63,6 @@ final class ProductionLogsController extends AbstractController
             return $this->json(['error' => 'Données invalides'], Response::HTTP_BAD_REQUEST);
         }
 
-        // Vérifier les champs requis
         $required = ['garden_plant_id', 'harvested_quantity', 'date'];
         foreach ($required as $field) {
             if (!isset($data[$field])) {
@@ -73,7 +70,6 @@ final class ProductionLogsController extends AbstractController
             }
         }
 
-        // Vérifier que la plante appartient au jardin
         $gardenPlant = $gardenPlantsRepository->find($data['garden_plant_id']);
         if (!$gardenPlant) {
             return $this->json(['error' => 'Plante introuvable'], Response::HTTP_NOT_FOUND);
@@ -83,7 +79,6 @@ final class ProductionLogsController extends AbstractController
             return $this->json(['error' => 'La plante n\'appartient pas à ce jardin'], Response::HTTP_BAD_REQUEST);
         }
 
-        // Créer le productionLog
         $productionLog = (new ProductionLogs())
             ->setGardenPlantId($gardenPlant)
             ->setHarvestedQuantity((float) $data['harvested_quantity'])
@@ -97,12 +92,12 @@ final class ProductionLogsController extends AbstractController
         $entityManager->flush();
 
         return $this->json(
-            ['production_log' => $productionLog], 
-            Response::HTTP_CREATED, 
-            [], 
+            ['production_log' => $productionLog],
+            Response::HTTP_CREATED,
+            [],
             ['groups' => ['production_log', 'garden_plant', 'plant']]
         );
-    }   
+    }
     #[Route('/api/production-logs/{id}', name: 'api_update_production_log', methods: ['PUT'])]
     public function updateProductionLog(
         int $id,
@@ -116,7 +111,6 @@ final class ProductionLogsController extends AbstractController
             return $this->json(['error' => 'Production log introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        // Vérifier que l'utilisateur est propriétaire du jardin
         $gardenId = $productionLog->getGardenPlantId()?->getGardenId()?->getId();
         if (!$gardenId) {
             return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
@@ -132,7 +126,6 @@ final class ProductionLogsController extends AbstractController
             return $this->json(['error' => 'Données invalides'], Response::HTTP_BAD_REQUEST);
         }
 
-        // Mettre à jour les champs si fournis
         if (isset($data['harvested_quantity'])) {
             $productionLog->setHarvestedQuantity((float) $data['harvested_quantity']);
         }
@@ -151,9 +144,9 @@ final class ProductionLogsController extends AbstractController
         $entityManager->flush();
 
         return $this->json(
-            ['production_log' => $productionLog], 
-            Response::HTTP_OK, 
-            [], 
+            ['production_log' => $productionLog],
+            Response::HTTP_OK,
+            [],
             ['groups' => ['production_log', 'garden_plant', 'plant']]
         );
     }
@@ -170,7 +163,6 @@ final class ProductionLogsController extends AbstractController
             return $this->json(['error' => 'Production log introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        // Vérifier que l'utilisateur est propriétaire du jardin
         $gardenId = $productionLog->getGardenPlantId()?->getGardenId()?->getId();
         if (!$gardenId) {
             return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
@@ -186,5 +178,4 @@ final class ProductionLogsController extends AbstractController
 
         return $this->json(['message' => 'Récolte supprimée avec succès'], Response::HTTP_OK);
     }
-
 }

@@ -28,10 +28,7 @@ final class AdminController extends AbstractController
     public function __construct(
         private SecurityService $securityService,
         private EntityManagerInterface $entityManager
-    ) {
-    }
-
-    // ==================== DASHBOARD ====================
+    ) {}
 
     #[Route('/dashboard', name: 'admin_dashboard', methods: ['GET'])]
     public function dashboard(
@@ -209,7 +206,6 @@ final class AdminController extends AbstractController
             return $this->json(['error' => 'Utilisateur introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        // Empêcher la suppression de son propre compte
         if ($user->getId() === $admin->getId()) {
             return $this->json(
                 ['error' => 'Vous ne pouvez pas supprimer votre propre compte'],
@@ -309,7 +305,6 @@ final class AdminController extends AbstractController
             return $this->json(['error' => 'Jardin introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        // Récupérer les plantes du jardin
         $gardenPlants = $gardenPlantsRepository->findBy(['garden_id' => $garden]);
 
         return $this->json(
@@ -354,12 +349,10 @@ final class AdminController extends AbstractController
             }
         }
 
-        // Récupérer ou créer la plante depuis Trefle
         $treflePlantId = (int) $data['trefle_plant_id'];
         $plant = $plantsRepository->findOneBy(['api_id' => $treflePlantId]);
-        
+
         if (!$plant) {
-            // Créer la plante depuis Trefle
             $trefleToken = $_ENV['TREFL_TOKEN_API'] ?? getenv('TREFL_TOKEN_API');
             $trefleUrl = "https://trefle.io/api/v1/plants/{$treflePlantId}?token={$trefleToken}";
 
@@ -374,7 +367,7 @@ final class AdminController extends AbstractController
                 $trefleResponse = curl_exec($ch);
                 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 curl_close($ch);
-                
+
                 if ($trefleResponse === false || $httpCode !== 200) {
                     return $this->json(['error' => 'Erreur lors de la récupération depuis Trefle (HTTP ' . $httpCode . ')'], Response::HTTP_INTERNAL_SERVER_ERROR);
                 }
@@ -384,7 +377,6 @@ final class AdminController extends AbstractController
                     return $this->json(['error' => 'Plante non trouvée sur Trefle'], Response::HTTP_NOT_FOUND);
                 }
 
-                // Trouver ou créer le type de plante basé sur la famille
                 $familyName = $plantData['family'] ?? 'Inconnue';
                 $plantType = $plantTypesRepository->findOneBy(['name' => $familyName]);
                 if (!$plantType) {

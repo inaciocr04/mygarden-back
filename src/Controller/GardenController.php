@@ -25,8 +25,7 @@ final class GardenController extends AbstractController
             return $securityService->createUnauthorizedResponse();
         }
         $gardens = $gardensRepository->findBy(['user_id' => $usersRepository->find($user->getId())]);
-        
-        // Ajouter le nombre de plantes pour chaque jardin
+
         $gardensData = [];
         foreach ($gardens as $garden) {
             $plantCount = $gardenPlantsRepository->count(['garden_id' => $garden]);
@@ -34,7 +33,7 @@ final class GardenController extends AbstractController
             $gardenArray['plant_count'] = $plantCount;
             $gardensData[] = $gardenArray;
         }
-        
+
         return $this->json(['gardens' => $gardensData], Response::HTTP_OK);
     }
 
