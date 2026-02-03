@@ -86,7 +86,11 @@ src/
 │   └── UserController.php       # Authentification
 ├── Entity/              # Entités Doctrine
 ├── Repository/          # Repositories
-└── Service/             # Services (SecurityService)
+└── Service/             # Services
+    ├── SecurityService.php   # Auth et droits d'accès
+    ├── PlantService.php      # Appel API Trefle (détail plante)
+    ├── GardenPlantService.php # Calculs (récolte, dimensions, collisions)
+    └── UserService.php       # Logique métier utilisateur
 ```
 
 ## Endpoints API
@@ -105,17 +109,17 @@ src/
 | GET | `/api/garden` | Liste des jardins de l'utilisateur |
 | GET | `/api/garden/{id}` | Détails d'un jardin |
 | POST | `/api/garden` | Créer un jardin |
-| PUT | `/api/garden/{id}` | Modifier un jardin |
-| DELETE | `/api/garden/delete/{id}` | Supprimer un jardin (admin) |
+| PUT / PATCH | `/api/garden/{id}` | Modifier un jardin (nom, dimensions, statut) |
+| DELETE | `/api/garden/{id}` | Supprimer un jardin (et ses plantes) |
 
 ### Plantes dans un jardin
 
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
-| GET | `/api/garden/{id}/plants` | Plantes d'un jardin |
-| POST | `/api/garden/{id}/plants` | Ajouter une plante |
-| PUT | `/api/garden/plant/{id}` | Modifier une plante |
-| DELETE | `/api/garden/plant/delete/{id}` | Supprimer une plante |
+| GET | `/api/garden/{gardenId}/plants` | Plantes d'un jardin |
+| POST | `/api/garden/{gardenId}/plants` | Ajouter une plante au jardin |
+| PUT | `/api/garden/{gardenId}/plants/{plantId}` | Modifier une plante du jardin |
+| DELETE | `/api/garden/{gardenId}/plants/{plantId}` | Retirer une plante du jardin |
 
 ### Admin (ROLE_ADMIN requis)
 
@@ -140,3 +144,20 @@ src/
 - **Authentification** : JWT (lexik/jwt-authentication-bundle)
 - **CORS** : nelmio/cors-bundle
 - **API externe** : Trefle.io (catalogue de plantes)
+
+## Tests
+
+Tests unitaires PHPUnit (entités, services) :
+
+```bash
+./vendor/bin/phpunit --configuration phpunit.dist.xml tests/
+```
+
+Ou après `composer install` :
+
+```bash
+php bin/phpunit tests/
+```
+
+- `tests/Entity/GardensTest.php` : getters/setters, fluent interface
+- `tests/Service/GardenPlantServiceTest.php` : calcul date de récolte, dimensions, validation position
