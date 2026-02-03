@@ -82,6 +82,38 @@ final class GardenController extends AbstractController
         return $this->json(['garden' => $garden], Response::HTTP_CREATED, [], ['groups' => 'garden']);
     }
 
+    #[Route('/api/garden/{id}', name: 'api_update_garden', methods: ['PUT', 'PATCH'])]
+    public function updateGarden(int $id, Request $request, SecurityService $securityService, EntityManagerInterface $entityManager): JsonResponse
+    {
+        $access = $securityService->requireGardenAccess($id);
+        if ($access instanceof JsonResponse) {
+            return $access;
+        }
+
+        $data = json_decode($request->getContent(), true);
+        if (!$data) {
+            return $this->json(['error' => 'Données JSON invalides'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $required = ['name', 'width', 'height'];
+        foreach ($required as $field) {
+            if (!isset($data[$field]) || $data[$field] === '' || $data[$field] === null) {
+                return $this->json(['error' => 'Données invalides'], Response::HTTP_BAD_REQUEST);
+            }
+        }
+
+        $garden = $access['garden'];
+        $garden->setName($data['name'])
+            ->setWidth((float) $data['width'])
+            ->setHeight((float) $data['height'])
+            ->setStatus($data['status'] ?? $garden->isStatus())
+            ->setIsDefault($data['is_default'] ?? $garden->isDefault())
+            ->setUpdatedAt(new \DateTime());
+
+        $entityManager->flush();
+        return $this->json(['garden' => $garden], Response::HTTP_OK, [], ['groups' => 'garden']);
+    }
+
     #[Route('/api/garden/{id}', name: 'api_delete_garden', methods: ['DELETE'])]
     public function deleteGarden(int $id, SecurityService $securityService, EntityManagerInterface $entityManager, GardenPlantsRepository $gardenPlantsRepository)
     {

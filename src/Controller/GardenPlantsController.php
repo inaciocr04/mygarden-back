@@ -53,7 +53,7 @@ final class GardenPlantsController extends AbstractController
             return $this->json(['error' => 'Données JSON invalides'], Response::HTTP_BAD_REQUEST);
         }
 
-        $required = ['pos_x', 'pos_y', 'planted_on', 'status_id', 'garden_id'];
+        $required = ['pos_x', 'pos_y', 'planted_on', 'status_id', 'garden_id', 'length', 'width', 'spacing', 'height'];
         foreach ($required as $field) {
             if (empty($data[$field] ?? null)) {
                 return $this->json(['error' => 'Données invalides'], Response::HTTP_BAD_REQUEST);
