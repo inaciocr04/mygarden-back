@@ -55,7 +55,6 @@ final class PlantController extends AbstractController
             return $this->json(['error' => 'Type de plante introuvable'], Response::HTTP_NOT_FOUND);
         }
 
-        // Vérifier si la plante existe déjà par api_id si fourni
         $apiId = $data['api_id'] ?? null;
         if ($apiId) {
             $existingPlant = $plantsRepository->findOneBy(['api_id' => $apiId]);

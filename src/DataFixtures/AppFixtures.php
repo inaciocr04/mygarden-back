@@ -8,6 +8,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use App\Entity\User;
 use App\Entity\Plants;
 use App\Entity\PlantTypes;
+use App\Entity\Statuses;
 
 class AppFixtures extends Fixture
 {
@@ -20,10 +21,10 @@ class AppFixtures extends Fixture
 
     public function load(ObjectManager $manager): void
     {
-        $user = $this->createUser("user@mygarden.com", "password", ["ROLE_USER"]);
+        $user = $this->createUser("user@mygarden.com", "password", ["ROLE_USER"], "user");
         $manager->persist($user);
 
-        $admin = $this->createUser("admin@mygarden.com", "password", ["ROLE_ADMIN"]);
+        $admin = $this->createUser("admin@mygarden.com", "password", ["ROLE_ADMIN"], "admin");
         $manager->persist($admin);
 
         for ($i = 0; $i < 5; $i++) {
@@ -36,14 +37,19 @@ class AppFixtures extends Fixture
             }
         }
 
+        foreach (self::STATUSES_PLANT as $statusName) {
+            $status = $this->createStatusesPlant($statusName);
+            $manager->persist($status);
+        }
 
 
         $manager->flush();
     }
 
-    public function createUser(String $email, String $password, array $roles): User
+    public function createUser(String $email, String $password, array $roles, String $pseudo): User
     {
         $user = new User();
+        $user->setPseudo($pseudo);
         $user->setEmail($email);
         $user->setRoles($roles);
         $user->setPassword($this->hasher->hashPassword($user, $password));
@@ -70,4 +76,24 @@ class AppFixtures extends Fixture
         $plant->setSpacing($spacing);
         return $plant;
     }
+
+    public function createStatusesPlant(String $name): Statuses
+    {
+        $statuses = new Statuses();
+        $statuses->setName($name);
+        return $statuses;
+    }
+
+    const STATUSES_PLANT = [
+        "Semé",
+        "Planté",
+        "Repiqué",
+        "Bouturé",
+        "Greffé",
+        "Transplanté",
+        "En pot",
+        "Sous abri",
+        "En croissance",
+        "En dormance",
+    ];
 }

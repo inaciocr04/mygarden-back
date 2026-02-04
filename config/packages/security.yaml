@@ -47,7 +47,10 @@ security:
     access_control:
         - { path: ^/api/login, roles: PUBLIC_ACCESS }
         - { path: ^/api/register, roles: PUBLIC_ACCESS }
-        - { path: ^/api/delete, roles: ROLE_ADMIN }
+        - { path: ^/api/admin, roles: ROLE_ADMIN }
+        - { path: ^/api/plant/delete, roles: ROLE_ADMIN }
+        - { path: ^/api/garden/delete, roles: ROLE_ADMIN }
+        - { path: ^/api/garden/plant/delete, roles: ROLE_ADMIN }
         - { path: ^/api, roles: IS_AUTHENTICATED_FULLY }
         #- { path: ^/api, roles: PUBLIC_ACCESS }
         # - { path: ^/admin, roles: ROLE_ADMIN }

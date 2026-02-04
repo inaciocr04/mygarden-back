@@ -14,11 +14,11 @@ class PlantTypes
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['plant_type', 'plant'])]
+    #[Groups(['plant_type', 'plant', 'admin'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    #[Groups(['plant_type', 'plant'])]
+    #[Groups(['plant_type', 'plant', 'admin'])]
     private ?string $name = null;
 
     /**

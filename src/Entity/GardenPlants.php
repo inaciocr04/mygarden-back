@@ -73,6 +73,14 @@ class GardenPlants
     #[Groups(['garden_plant'])]
     private ?float $width = null;
 
+    #[ORM\Column]
+    #[Groups(['garden_plant'])]
+    private ?float $spacing = null;
+
+    #[ORM\Column]
+    #[Groups(['garden_plant'])]
+    private ?float $height = null;
+
     public function __construct()
     {
         $this->productionLogs = new ArrayCollection();
@@ -253,6 +261,30 @@ class GardenPlants
     public function setWidth(float $width): static
     {
         $this->width = $width;
+
+        return $this;
+    }
+
+    public function getSpacing(): ?float
+    {
+        return $this->spacing;
+    }
+
+    public function setSpacing(float $spacing): static
+    {
+        $this->spacing = $spacing;
+
+        return $this;
+    }
+
+    public function getHeight(): ?float
+    {
+        return $this->height;
+    }
+
+    public function setHeight(float $height): static
+    {
+        $this->height = $height;
 
         return $this;
     }
