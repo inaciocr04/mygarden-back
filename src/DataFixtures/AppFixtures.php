@@ -31,7 +31,7 @@ class AppFixtures extends Fixture
             $plantType = $this->createPlantType("Plant Type " . $i);
             $manager->persist($plantType);
 
-            for ($j = 0; $j < 10; $j++) {
+            for ($j = 0; $j < 2; $j++) {
                 $plant = $this->createPlant("Plant " . $j, $plantType, rand(1, 10), rand(1, 10), rand(1, 10), rand(1, 10), new \DateTime(), new \DateTime());
                 $manager->persist($plant);
             }

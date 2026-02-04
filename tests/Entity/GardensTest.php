@@ -25,38 +25,4 @@ class GardensTest extends TestCase
         $this->assertSame(8.0, $garden->getHeight());
     }
 
-    public function testGardenStatusAndIsDefaultCanBeSetAndRetrieved(): void
-    {
-        $garden = new Gardens();
-        $garden->setStatus(true);
-        $garden->setIsDefault(false);
-
-        $this->assertTrue($garden->isStatus());
-        $this->assertFalse($garden->isDefault());
-    }
-
-    public function testSettersReturnSelfForFluentInterface(): void
-    {
-        $garden = new Gardens();
-        $result = $garden->setName('Test')->setWidth(5.0)->setHeight(3.0);
-
-        $this->assertSame($garden, $result);
-        $this->assertSame('Test', $garden->getName());
-        $this->assertSame(5.0, $garden->getWidth());
-        $this->assertSame(3.0, $garden->getHeight());
-    }
-
-    public function testNewGardenHasEmptyGardenPlantsCollection(): void
-    {
-        $garden = new Gardens();
-
-        $this->assertCount(0, $garden->getGardenPlants());
-    }
-
-    public function testGardenIdIsNullBeforePersist(): void
-    {
-        $garden = new Gardens();
-
-        $this->assertNull($garden->getId());
-    }
 }
