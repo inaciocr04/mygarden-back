@@ -36,13 +36,11 @@ final class PlantTypeController extends AbstractController
             return $this->json(['error' => 'Le nom est requis'], Response::HTTP_BAD_REQUEST);
         }
 
-        // Vérifier si le type existe déjà par nom
         $existingType = $plantTypesRepository->findOneBy(['name' => $name]);
         if ($existingType) {
             return $this->json(['plant_type' => $existingType], Response::HTTP_OK, [], ['groups' => 'plant_type']);
         }
 
-        // Vérifier si le type existe déjà par api_id si fourni
         $apiId = $data['api_id'] ?? null;
         if ($apiId) {
             $existingType = $plantTypesRepository->findOneBy(['api_id' => $apiId]);
@@ -51,7 +49,6 @@ final class PlantTypeController extends AbstractController
             }
         }
 
-        // Créer le nouveau type
         $plantType = (new PlantTypes())
             ->setName($name);
 

@@ -19,17 +19,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['user', 'garden'])]
+    #[Groups(['user', 'garden', 'admin'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 180)]
-    #[Groups(['user', 'garden'])]
+    #[Groups(['user', 'garden', 'admin'])]
     private ?string $email = null;
 
     /**
      * @var list<string> The user roles
      */
     #[ORM\Column]
+    #[Groups(['user', 'admin'])]
     private array $roles = [];
 
     /**
@@ -46,7 +47,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private Collection $gardens;
 
     #[ORM\Column(length: 255)]
-    #[Groups(['user'])]
+    #[Groups(['user', 'admin'])]
     private ?string $pseudo = null;
 
     public function __construct()
@@ -87,7 +88,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function getRoles(): array
     {
         $roles = $this->roles;
-        // guarantee every user at least has ROLE_USER
         $roles[] = 'ROLE_USER';
 
         return array_unique($roles);
@@ -156,7 +156,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function removeGarden(Gardens $garden): static
     {
         if ($this->gardens->removeElement($garden)) {
-            // set the owning side to null (unless already changed)
             if ($garden->getUserId() === $this) {
                 $garden->setUserId(null);
             }
